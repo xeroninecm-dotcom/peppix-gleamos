@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Xfce (Peppermint Base)
+Comment=Peppermint OS Xfce desktop (Lite Mode fallback)
+Exec=startxfce4
+TryExec=/usr/bin/xfce4-session
+Type=Application
+DesktopNames=Xfce;XFCE;Peppermint;
+Keywords=xfce;peppermint;x11;lightweight;

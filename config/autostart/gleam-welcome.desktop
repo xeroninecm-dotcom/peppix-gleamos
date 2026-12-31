@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=PEPPIX+GLEAMOS Welcome
+Comment=First-Boot Welcome & Starter Packs
+Exec=gleam-welcome
+Icon=gleam-welcome
+Type=Application
+Categories=GTK;System;
+OnlyShowIn=Cutefish;GleamOS;
+X-GNOME-Autostart-Phase=Desktop
+X-GNOME-Autostart-Notify=true

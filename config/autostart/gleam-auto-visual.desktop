@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Gleam Auto Visual
+Comment=Hardware-adaptive visual tuning (Lite Mode)
+Exec=gleam-lite status
+Icon=gleam-lite
+Type=Application
+Categories=System;
+OnlyShowIn=Cutefish;GleamOS;
+Hidden=true

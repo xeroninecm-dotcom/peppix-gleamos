@@ -1,0 +1,16 @@
+# Build outputs / heavy local artifacts (never commit)
+build/
+iso/
+*.iso
+*.squashfs
+*.img
+*.tar.gz
+*.deb
+
+# Local scratch
+*.log
+*.tmp
+__pycache__/
+.DS_Store
+
+# Keep workflow + scripts + source + docs + configs

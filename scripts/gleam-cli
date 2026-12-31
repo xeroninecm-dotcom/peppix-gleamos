@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# PEPPIX + GLEAMOS — Unified CLI ("One desktop. Every app.")
+# Based on GleamOS gleam CLI
+set -euo pipefail
+
+GVER="1.0.0-peppix"
+
+usage() {
+    cat <<EOF
+PEPPIX + GLEAMOS ${GVER} — Unified Command-Line Interface
+
+Usage:
+  gleam status                          Show system status & RAM usage
+  gleam run <file> [args...]            Launch Linux, Windows, Android, or archive files
+  gleam enable <layer>                  Setup: linux | windows | gaming | android | macos
+  gleam stop [all|windows|android|macos] Stop idle runtimes to reclaim RAM
+  gleam clean                           Clear temporary caches
+  gleam focus <run|freeze|unfreeze>     Freeze background apps while gaming
+  gleam boost [on|off|toggle|run <cmd>] Auto Game Boost (Win+G)
+  gleam bench [--cli]                   Live RAM vs Windows 11 Flex & System Health Card (Win+B)
+  gleam clip                            Open Clipboard History (Win+V)
+  gleam shot [--full]                   Smart Screenshot (Win+Shift+S)
+  gleam webapps                         Turn any website into a standalone Dock app
+  gleam welcome                         Open First-Boot Welcome & Starter Packs
+  gleam doctor [--fix]                  Self-healing hardware, audio, Wi-Fi, GPU & ZRAM doctor
+  gleam spotlight                       Open Gleam Search (Win / Alt+Space)
+  gleam store                           Open Gleam Store (Flathub & APT apps)
+  gleam update [check|apply|rollback]   OTA Updates with rollback snapshots
+  gleam lite [on|off|toggle|status]     Toggle Lite / Max-FPS Mode (default ON on <=4 GB)
+  gleam glass                           Open Liquid Glass & Dock Settings
+  gleam wallpaper                       Open 4K Static & Live Video Wallpaper Studio
+  gleam key <show|set|reset> [Combo]    Customize global Spotlight hotkey
+  gleam boot                            Open Dual-Boot Order & Windows Sandbox UI
+  gleam sandbox [status|enable|disable] Toggle Windows (.exe) App Sandbox
+  gleam repair-windows                  Repair Windows (Wine) compatibility prefix
+  gleam sync-apps                       Sync /Applications & ~/Applications
+  gleam gpu [status|install]            Check GPU drivers & smart NVIDIA setup
+  gleam vm-tools                        Install VirtualBox Guest Additions / VM headers
+  gleam osk                             Toggle On-Screen Touch Keyboard
+  gleam bug                             Bug Reporter (diagnostics + GitHub Issue)
+  gleam boot-win                        One-shot reboot into Windows
+  gleam tier                            Show current hardware tier
+EOF
+}
+
+case "${1:-}" in
+    status)
+        echo "=== PEPPIX + GLEAMOS Status ==="
+        echo "Version: $GVER"
+        echo "Tier: $(cat /run/gleam-tier 2>/dev/null || echo 'unknown')"
+        echo "Lite Mode: $([ -f /run/gleam-low-spec ] && echo 'ON' || echo 'OFF')"
+        free -h
+        echo "---"
+        df -h / | tail -1
+        ;;
+    tier)
+        cat /run/gleam-tier 2>/dev/null || echo "balanced"
+        ;;
+    lite)
+        shift
+        case "${1:-}" in
+            on)
+                touch /run/gleam-low-spec
+                echo "Lite Mode: ON (transparency reduced, live wallpapers disabled)"
+                ;;
+            off)
+                rm -f /run/gleam-low-spec
+                echo "Lite Mode: OFF (full visual effects enabled)"
+                ;;
+            toggle)
+                if [[ -f /run/gleam-low-spec ]]; then
+                    rm -f /run/gleam-low-spec
+                    echo "Lite Mode: OFF"
+                else
+                    touch /run/gleam-low-spec
+                    echo "Lite Mode: ON"
+                fi
+                ;;
+            status|*)
+                [[ -f /run/gleam-low-spec ]] && echo "Lite Mode: ON" || echo "Lite Mode: OFF"
+                ;;
+        esac
+        ;;
+    bench)
+        shift
+        echo "=== PEPPIX + GLEAMOS System Health ==="
+        echo "CPU: $(lscpu | grep 'Model name' | cut -d: -f2 | sed 's/^ *//')"
+        echo "RAM: $(free -h | grep '^Mem:' | awk '{print $2}') total, $(free -h | grep '^Mem:' | awk '{print $7}') available"
+        echo "Tier: $(cat /run/gleam-tier 2>/dev/null || echo 'unknown')"
+        echo "ZRAM: $(swapon --show=NAME,SIZE,USED --noheadings 2>/dev/null | grep zram || echo 'none')"
+        ;;
+    webapps)
+        echo "Opening Gleam Web Apps..."
+        if command -v gleam-webapps >/dev/null 2>&1; then
+            exec gleam-webapps "$@"
+        else
+            echo "gleam-webapps not installed. Install gleam-webapps-ui package."
+            exit 1
+        fi
+        ;;
+    wallpaper)
+        echo "Opening Gleam Wallpaper Studio..."
+        if command -v gleam-wallpaper >/dev/null 2>&1; then
+            exec gleam-wallpaper "$@"
+        else
+            echo "gleam-wallpaper not installed."
+            exit 1
+        fi
+        ;;
+    welcome)
+        echo "Opening PEPPIX + GLEAMOS Welcome..."
+        if command -v gleam-welcome >/dev/null 2>&1; then
+            exec gleam-welcome "$@"
+        else
+            echo "gleam-welcome not installed."
+            exit 1
+        fi
+        ;;
+    spotlight)
+        echo "Opening Gleam Spotlight..."
+        if command -v cf-spotlight >/dev/null 2>&1; then
+            exec cf-spotlight "$@"
+        else
+            echo "cf-spotlight not installed."
+            exit 1
+        fi
+        ;;
+    store)
+        echo "Opening Gleam Store..."
+        if command -v gleam-store >/dev/null 2>&1; then
+            exec gleam-store "$@"
+        else
+            echo "gleam-store not installed."
+            exit 1
+        fi
+        ;;
+    update)
+        shift
+        echo "PEPPIX + GLEAMOS Updater..."
+        if command -v gleam-update >/dev/null 2>&1; then
+            exec gleam-update "$@"
+        else
+            echo "gleam-update not installed. Using apt instead."
+            sudo apt update && sudo apt upgrade -y
+        fi
+        ;;
+    doctor)
+        shift
+        echo "PEPPIX + GLEAMOS Doctor..."
+        if command -v cf-doctor >/dev/null 2>&1; then
+            exec cf-doctor "$@"
+        else
+            echo "cf-doctor not installed."
+            exit 1
+        fi
+        ;;
+    boost|game)
+        shift
+        if command -v gleam-boost >/dev/null 2>&1; then
+            exec gleam-boost "$@"
+        else
+            echo "gleam-boost not installed."
+            exit 1
+        fi
+        ;;
+    clip|clipboard)
+        shift
+        if command -v gleam-clip >/dev/null 2>&1; then
+            exec gleam-clip "$@"
+        else
+            echo "gleam-clip not installed."
+            exit 1
+        fi
+        ;;
+    shot|screenshot)
+        shift
+        if command -v gleam-shot >/dev/null 2>&1; then
+            exec gleam-shot "$@"
+        else
+            echo "gleam-shot not installed."
+            exit 1
+        fi
+        ;;
+    glass)
+        shift
+        if command -v gleam-glass >/dev/null 2>&1; then
+            exec gleam-glass "$@"
+        else
+            echo "gleam-glass not installed."
+            exit 1
+        fi
+        ;;
+    key|hotkey)
+        shift
+        if command -v cf-spotlight-key >/dev/null 2>&1; then
+            exec cf-spotlight-key "$@"
+        else
+            echo "cf-spotlight-key not installed."
+            exit 1
+        fi
+        ;;
+    gpu)
+        shift
+        if command -v gleam-gpu >/dev/null 2>&1; then
+            exec gleam-gpu "$@"
+        else
+            echo "gleam-gpu not installed."
+            exit 1
+        fi
+        ;;
+    vm-tools)
+        shift
+        if command -v gleam-vm-tools >/dev/null 2>&1; then
+            exec gleam-vm-tools "$@"
+        else
+            echo "gleam-vm-tools not installed."
+            exit 1
+        fi
+        ;;
+    osk)
+        if command -v gleam-osk >/dev/null 2>&1; then
+            exec gleam-osk "$@"
+        else
+            echo "gleam-osk not installed."
+            exit 1
+        fi
+        ;;
+    bug|report)
+        if command -v gleam-bug-report >/dev/null 2>&1; then
+            exec gleam-bug-report "$@"
+        else
+            echo "gleam-bug-report not installed."
+            exit 1
+        fi
+        ;;
+    boot-win|windows)
+        if command -v cf-boot-win >/dev/null 2>&1; then
+            exec cf-boot-win "$@"
+        else
+            echo "cf-boot-win not installed."
+            exit 1
+        fi
+        ;;
+    -h|--help|"")
+        usage
+        ;;
+    *)
+        echo "Unknown gleam command: $1" >&2
+        usage
+        exit 1
+        ;;
+esac

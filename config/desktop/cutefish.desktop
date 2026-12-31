@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Cutefish (GleamOS UI)
+Comment=GleamOS Cutefish Flow desktop with Lite Mode support
+Exec=startcutefish
+TryExec=/usr/bin/cutefish-flow
+Type=Application
+DesktopNames=Cutefish;GleamOS;
+Keywords=cutefish;gleam;wayland;liquid-glass;

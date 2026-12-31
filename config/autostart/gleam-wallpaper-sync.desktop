@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Gleam Wallpaper Sync
+Comment=Auto Light/Dark wallpaper synchronization
+Exec=gleam-wallpaper --auto-sync
+Icon=gleam-wallpaper
+Type=Application
+Categories=GTK;Settings;
+OnlyShowIn=Cutefish;GleamOS;
+Hidden=true

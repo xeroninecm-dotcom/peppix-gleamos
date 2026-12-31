@@ -1,0 +1,119 @@
+name: Build PEPPIX + GLEAMOS ISO
+
+# Cloud build ONLY — rule 1 of PROJECT_STATE.md: no heavy local builds.
+# Trigger from the GitHub UI ("Run workflow") or on push to main.
+on:
+  workflow_dispatch:
+    inputs:
+      peppermint_iso_url:
+        description: "Peppermint OS ISO URL (Debian Trixie amd64)"
+        required: false
+        default: "https://sourceforge.net/projects/peppermintos/files/isos/XFCE/peppermint_debian-amd64.iso/download"
+      gleamos_iso_url:
+        description: "GleamOS ISO URL (for Cutefish packages + wallpapers)"
+        required: false
+        default: "https://github.com/Spidermonkey1234/gleam-os/releases/download/v1.3.0/gleam-os-1.3.0-amd64.iso"
+  push:
+    branches: [ main ]
+    paths:
+      - "scripts/**"
+      - "config/**"
+      - "source/**"
+      - ".github/workflows/build-iso.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-iso:
+    name: Build bootable PEPPIX + GLEAMOS ISO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout PEPPIX + GLEAMOS source tree
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config file ca-certificates \
+            libgtk-3-dev libglib2.0-dev libwayland-dev wayland-protocols \
+            libmpv-dev libegl1-mesa-dev libgles2-mesa-dev libcairo2-dev \
+            squashfs-tools xorriso zstd xz-utils curl git
+
+      - name: Fetch GleamOS source + system tree
+        run: |
+          git clone --depth 1 https://github.com/Spidermonkey1234/gleam-os.git "$RUNNER_TEMP/gleam-os-repo"
+          echo "REPO=$RUNNER_TEMP/gleam-os-repo" >> "$GITHUB_ENV"
+
+      - name: Download ISOs
+        env:
+          PEPPERMINT_URL: ${{ inputs.peppermint_iso_url || 'https://sourceforge.net/projects/peppermintos/files/isos/XFCE/peppermint_debian-amd64.iso/download' }}
+          GLEAM_URL: ${{ inputs.gleamos_iso_url || 'https://github.com/Spidermonkey1234/gleam-os/releases/download/v1.3.0/gleam-os-1.3.0-amd64.iso' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/iso"
+          echo "Downloading Peppermint ISO..."
+          curl -fL --retry 3 -o "$RUNNER_TEMP/iso/peppermint.iso" "$PEPPERMINT_URL"
+          echo "Downloading GleamOS ISO..."
+          curl -fL --retry 3 -o "$RUNNER_TEMP/iso/gleam.iso" "$GLEAM_URL"
+          ls -lh "$RUNNER_TEMP/iso"
+
+      - name: Mount ISOs read-only and extract root filesystems
+        run: |
+          sudo mkdir -p /mnt/peppermint /mnt/gleam
+          sudo mount -o loop,ro "$RUNNER_TEMP/iso/peppermint.iso" /mnt/peppermint
+          sudo mount -o loop,ro "$RUNNER_TEMP/iso/gleam.iso" /mnt/gleam
+          echo "Extracting Peppermint squashfs..."
+          sudo unsquashfs -d "$RUNNER_TEMP/peppermint-root" /mnt/peppermint/live/filesystem.squashfs > /dev/null
+          echo "Extracting GleamOS squashfs..."
+          sudo unsquashfs -d "$RUNNER_TEMP/gleam-root" /mnt/gleam/live/filesystem.squashfs > /dev/null
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/peppermint-root" "$RUNNER_TEMP/gleam-root"
+
+      - name: Compile GleamOS native C binaries (from source)
+        env:
+          GLEAM_ROOT: ${{ runner.temp }}/gleam-root
+        run: bash scripts/build-binaries.sh
+
+      - name: Assemble overlay (Cutefish + GleamOS components + configs)
+        env:
+          GLEAM_ROOT: ${{ runner.temp }}/gleam-root
+          REPO: ${{ runner.temp }}/gleam-os-repo
+        run: sudo -E bash scripts/prepare-overlay.sh
+
+      - name: Remaster ISO (squashfs + xorriso hybrid BIOS/UEFI)
+        env:
+          GLEAM_ROOT: ${{ runner.temp }}/gleam-root
+          PEPPERMINT_ISO: ${{ runner.temp }}/iso/peppermint.iso
+          PEPPERMINT_ROOT: ${{ runner.temp }}/peppermint-root
+          ISO_MOUNT: /mnt/peppermint
+          OUT_ISO: ${{ github.workspace }}/iso/peppix-gleamos-1.0-amd64.iso
+        run: sudo -E bash scripts/remaster-iso.sh
+
+      - name: Collect build artifacts and reports
+        run: |
+          mkdir -p dist
+          cp iso/peppix-gleamos-1.0-amd64.iso dist/ 2>/dev/null || true
+          sha256sum dist/*.iso > dist/SHA256SUMS.txt || true
+          # bench snapshot of the produced image
+          {
+            echo "# Build artifact metrics"
+            echo "date_utc=$(date -u +%FT%TZ)"
+            echo "iso_bytes=$(stat -c %s dist/peppix-gleamos-1.0-amd64.iso 2>/dev/null || echo unknown)"
+            echo "squashfs_bytes=$(stat -c %s build/filesystem.squashfs 2>/dev/null || echo unknown)"
+            echo "overlay_files=$(find build/overlay -type f 2>/dev/null | wc -l)"
+            echo "binaries=$(ls build/bin 2>/dev/null | tr '\n' ' ')"
+            echo "squashfs_compressor=zstd"
+          } > dist/BUILD-METRICS.txt
+          cat dist/BUILD-METRICS.txt
+
+      - name: Upload bootable ISO as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: peppix-gleamos-1.0-amd64-iso
+          path: |
+            dist/peppix-gleamos-1.0-amd64.iso
+            dist/SHA256SUMS.txt
+            dist/BUILD-METRICS.txt
+          retention-days: 14
+          compression-level: 0

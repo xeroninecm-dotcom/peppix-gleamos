@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# PEPPIX + GLEAMOS — Remaster Peppermint live ISO with the PEPPIX overlay
+# Produces a bootable hybrid ISO (BIOS + UEFI) using the original Peppermint boot files.
+set -euo pipefail
+
+if [[ "${EUID}" -ne 0 ]]; then
+    exec sudo -E bash "$0" "$@"
+fi
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PEPPERMINT_ISO="${PEPPERMINT_ISO:-/home/mvp/Desktop/PeppermintOS-Debian-64.iso}"
+PEPPERMINT_ROOT="${PEPPERMINT_ROOT:-/home/mvp/os-build/peppermint-root}"
+ISO_MOUNT="${ISO_MOUNT:-/mnt/peppermint}"
+OVERLAY="$ROOT/build/overlay"
+ROOTFS="$ROOT/build/rootfs"
+BUILD="$ROOT/build"
+OUT_ISO="${OUT_ISO:-$ROOT/iso/peppix-gleamos-1.0-amd64.iso}"
+SQUASH_COMP="${SQUASH_COMP:-zstd}"   # Debian live initrd has libzstd; zstd is much faster than xz on low-end CPUs
+SQUASH_LEVEL="${SQUASH_LEVEL:-12}"
+
+[[ -f "$OVERLAY/etc/os-release" ]] || { echo "ERROR: overlay missing — run prepare-overlay.sh first" >&2; exit 1; }
+mkdir -p "$ROOT/iso"
+
+echo "== [1/6] Preparing rootfs copy =="
+if [[ ! -d "$ROOTFS" ]]; then
+    echo "  copying extracted Peppermint rootfs ($(du -sh "$PEPPERMINT_ROOT" | cut -f1))..."
+    cp -a "$PEPPERMINT_ROOT" "$ROOTFS"
+else
+    echo "  reusing $ROOTFS"
+fi
+
+echo "== [2/6] Applying overlay =="
+cp -a "$OVERLAY/." "$ROOTFS/"
+# make sure ownership is root
+chown -R root:root "$ROOTFS/etc/skel" "$ROOTFS/usr/local/bin" 2>/dev/null || true
+
+echo "== [3/6] Building squashfs ($SQUASH_COMP level $SQUASH_LEVEL) =="
+rm -f "$BUILD/filesystem.squashfs"
+time mksquashfs "$ROOTFS" "$BUILD/filesystem.squashfs" \
+    -comp "$SQUASH_COMP" -Xcompression-level "$SQUASH_LEVEL" \
+    -b 256K -noappend -no-progress -processors "$(nproc)"
+
+echo "== [4/6] Assembling ISO tree =="
+ISO_TREE="$BUILD/iso-tree"
+if [[ ! -d "$ISO_TREE" ]]; then
+    mkdir -p "$ISO_TREE"
+    cp -a "$ISO_MOUNT/." "$ISO_TREE/"
+    chmod -R u+w "$ISO_TREE"
+fi
+rm -f "$ISO_TREE/live/filesystem.squashfs"
+cp -f "$BUILD/filesystem.squashfs" "$ISO_TREE/live/filesystem.squashfs"
+echo "  refreshing live/filesystem.packages..."
+chroot "$ROOTFS" dpkg-query -W -f='${Package}\t${Version}\n' 2>/dev/null | sort > "$ISO_TREE/live/filesystem.packages" || true
+# Branding
+printf 'PEPPIX + GLEAMOS 1.0 - Debian GNU/Linux 13 "Trixie" live amd64 (%s)\n' "$(date -u +%Y%m%d-%H:%M)" > "$ISO_TREE/.disk/info"
+echo "  regenerating sha512sum.txt (a few minutes on this CPU)..."
+( cd "$ISO_TREE" && find . -type f ! -path './sha512sum.txt' -print0 | sort -z | xargs -0 -r sha512sum > sha512sum.txt )
+
+echo "== [5/6] Building bootable hybrid ISO =="
+# isohybrid MBR code (432 bytes) taken from the original Peppermint ISO
+dd if="$PEPPERMINT_ISO" of="$BUILD/isohdpfx.bin" bs=1 count=432 status=none
+rm -f "$OUT_ISO"
+time xorriso -as mkisofs \
+    -r -J -joliet-long -l -iso-level 3 \
+    -isohybrid-mbr "$BUILD/isohdpfx.bin" \
+    -partition_offset 16 \
+    -c isolinux/boot.cat \
+    -b isolinux/isolinux.bin \
+        -no-emul-boot -boot-load-size 4 -boot-info-table \
+    -eltorito-alt-boot \
+    -e boot/grub/efi.img \
+        -no-emul-boot -isohybrid-gpt-basdat -isohybrid-apm-hfsplus \
+    -o "$OUT_ISO" "$ISO_TREE" 2>&1 | tail -15
+
+echo "== [6/6] Verifying ISO =="
+ls -lh "$OUT_ISO"
+xorriso -indev "$OUT_ISO" -report_el_torito plain 2>/dev/null | grep -E "El Torito (boot img|img path|catalog)" || true
+xorriso -indev "$OUT_ISO" -report_system_area plain 2>/dev/null | head -20 || true
+echo "ISO-BUILD-DONE: $OUT_ISO"

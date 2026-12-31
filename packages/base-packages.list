@@ -1,0 +1,232 @@
+# PEPPIX + GLEAMOS — Base Package List
+# Foundation: Debian 13 (Trixie) + Peppermint OS base
+# All packages installable via apt from Debian repositories
+
+# Core system
+base-files
+base-passwd
+bash
+bsdutils
+coreutils
+debconf
+debianutils
+init-system-helpers
+libc6
+login
+mount
+ncurses-base
+passwd
+perl-base
+sed
+util-linux
+
+# Systemd & boot
+systemd
+systemd-sysv
+grub-pc
+grub-efi-amd64
+efivarfs
+dosfstools
+
+# Kernel
+linux-image-amd64
+linux-firmware
+intel-microcode
+amd64-microcode
+
+# Network
+network-manager
+network-manager-gnome
+iw
+wireless-tools
+wpasupplicant
+dhcpcd5
+avahi-daemon
+avahi-utils
+cups
+ipp-usb
+socket-activated-printing
+
+# Audio
+pipewire
+pipewire-pulse
+alsa-utils
+alsa-tools
+pulseaudio-utils
+
+# Display (X11 fallback for Lite Mode)
+xorg
+xserver-xorg
+xserver-xorg-video-all
+xfce4
+xfce4-goodies
+xfce4-panel
+xfce4-session
+xfce4-settings
+xfce4-terminal
+xfce4-appfinder
+xfce4-power-manager
+xfce4-clipman
+xfce4-screenshooter
+thunar
+thunar-archive-plugin
+lightdm
+lightdm-gtk-greeter
+plank
+
+# Display (Wayland for Cutefish/GleamOS UI)
+wayland
+weston
+xwayland
+cutefish-flow
+cutefish-settings
+cutefish-wallpapers
+cutefish-icons
+cutefish-dm
+
+# GleamOS native C utilities (compiled from source)
+# gleamd, cf-spotlight-ui, gleam-wallpaper-ui, gleam-wallpaper-daemon,
+# gleam-glass-ui, gleam-store-ui, gleam-update-ui, gleam-webapps-ui,
+# gleam-boot-ui, gleam-bench-ui, gleam-welcome-ui
+# These are built from GleamOS src/ and installed to /usr/bin/
+
+# System utilities
+sudo
+polkitd
+polkit-kde-agent-1
+dbus
+dbus-user-session
+console-setup
+keyboard-configuration
+locales
+tzdata
+curl
+wget
+gnupg
+gnupg2
+software-properties-common
+apt
+apt-utils
+apt-transport-https
+ca-certificates
+update-manager
+update-notifier
+
+# Filesystem & disk
+gparted
+gparted
+parted
+gptfdisk
+ntfs-3g
+exfatprogs
+dosfstools
+udftools
+
+# Compression & archives
+zip
+unzip
+p7zip-full
+rar
+unrar
+bsdtar
+zstd
+gzip
+bzip2
+xz-utils
+
+# Text editors
+nano
+vim
+vim-tiny
+
+# Terminal & system
+htop
+btop
+inxi
+lshw
+lspci
+lsusb
+dmidecode
+smartmontools
+
+# Python (minimal — GleamOS avoids Python bloat)
+python3
+python3-pip
+python3-gi
+python3-dbus
+
+# Web browsers
+chromium
+firefox-esr
+
+# Office
+libreoffice-core
+libreoffice-writer
+libreoffice-calc
+
+# Media
+vlc
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad
+gstreamer1.0-plugins-ugly
+gstreamer1.0-libav
+ffmpeg
+
+# Graphics & fonts
+fonts-liberation
+fonts-crosextra-carlito
+fonts-dejavu
+fonts-noto
+fontconfig
+cairo
+pango
+
+# Printing
+cups
+cups-pkg
+printer-driver-all
+
+# Bluetooth
+bluez
+bluez-tools
+pulseaudio-module-bluetooth
+
+# Security
+ufw
+fail2ban
+clamav
+
+# Miscellaneous
+xdg-utils
+xdg-user-dirs
+mime-support
+desktop-file-utils
+gtk-update-icon-cache
+hicolor-icon-theme
+adwaita-icon-theme
+qt5-style-plugins
+qt6-style-plugins
+
+# Compatibility layers (0 MB idle — installed but not running)
+wine
+wine64
+dxvk
+gamemode
+waydroid
+flatpak
+distrobox
+podman
+darling
+
+# GleamOS hardware tuning
+lm-sensors
+cpufrequtils
+
+# ZRAM
+zram-tools
+zram-config
+
+# Wallpaper support
+mpv
+imagemagick

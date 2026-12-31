@@ -1,0 +1,15 @@
+[Unit]
+Description=GleamOS Hardware-Adaptive Tuner (Lite Mode)
+Documentation=https://github.com/Spidermonkey1234/gleam-os
+Before=cutefish-dm.service lightdm.service display-manager.service
+ConditionPathExists=/usr/libexec/cutefish-compat/gleam-hw-tune.sh
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/cutefish-compat/gleam-hw-tune.sh
+ExecStartPost=/bin/sh -c 'cat /run/gleam-tier 2>/dev/null || echo "balanced" > /run/gleam-tier'
+RemainAfterExit=yes
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target
