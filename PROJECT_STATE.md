@@ -191,6 +191,15 @@ Work done in response:
 - Checked artifact download progress twice (artifact zip `/tmp/gh-artifact.422613509.zip`, total 2,420,818,766 B): 23.9% at 17m32s, 31.3% (723 MiB) at 24m38s, avg ~0.5 MiB/s → ETA ~54 min.
 - User asked to stop: killed the `gh run download 52983966317` process and its wrapper (background shell `sh_2cc933d2d0012FE3H4OjojnsQr` exited 143), removed the partial `/tmp/gh-artifact.422613509.zip`, `dist/` left empty. The artifact remains available on GitHub (retention 14 days) for later download via browser or `gh run download`.
 
+### Prompt 15 — "our next work" → cloud QEMU boot test + diagnostics (no local download)
+- Decided next step: verify the ISO actually boots and collect RAM/boot data **in the cloud** (Rule 1), avoiding the slow 2.3 GiB local artifact download.
+- `scripts/remaster-iso.sh`: after squashfs replacement, inject `console=tty0 console=ttyS0,115200` into `boot/grub/grub.cfg` and `isolinux/isolinux.cfg` kernel lines (serial log mirroring; harmless on real hardware), add `timeout 100` to `isolinux.cfg` if missing (Nov-2026 Peppermint isolinux.cfg has no timeout → would pause at `boot:` prompt), add GRUB serial console commands at top of grub.cfg. Verified sed logic on sample configs.
+- New `scripts/cloud-boot-test.py` (pexpect + QEMU): boots ISO with `qemu-system-x86_64 -m 1536 -smp 2 -cdrom ISO -boot d -display none -serial stdio -monitor none -no-reboot -accel tcg,thread=multi`; waits up to 45 min for serial `login:`, logs in as Debian live user `user` / password `live` (confirmed from `lib/live/config/0030-user-setup` comment "Default password is: live"), runs 22 diagnostics (os-release, issue, uname, cpu, free -m, uptime, /run/gleam-tier, low-spec marker, `gleam lite status`, `gleam status`, lightdm/graphical.target active, failed units, session files, binaries list, wallpaper count, top processes, graphical procs, gleamd RSS, systemd-analyze + blame, swap/zram, command paths), writes `boot-test-logs/{serial.log,diagnostics.txt,result.json}`, exits non-zero if gating checks fail (booted_to_login, login_ok, branding PEPPIX+GLEAMOS, Debian trixie, tier=vm-fast, Lite Mode ON, cutefish session file present).
+- `.github/workflows/build-iso.yml`: added `boot-test` job (`needs: build-iso`, ubuntu-24.04, timeout 70 min): checkout, download `peppix-gleamos-1.0-amd64-iso` artifact, install `qemu-system-x86 python3-pexpect`, run `cloud-boot-test.py`, always upload artifact `boot-test-logs` (14 days).
+- `.gitignore`: added `boot-test-logs/`.
+- Committed `81884c2`, pushed → cloud run **52989253625** started 2026-12-31T15:18:40Z (build-iso + boot-test). Background watcher log `/tmp/opencode/peppix-run-watch3.log`.
+- Note for later: `gleam-hw-tune.sh` line 176 checks `/run/live/medium/live/filesystem.squashfs` to detect live medium; the Nov-2026 ISO is `live/live.squashfs`, so on a live session with ≤1.6 GB RAM it could create a `/swapfile` on the live USB. Candidate fix: also test `/run/live/medium/live/live.squashfs` or check `/run/live/medium` existence instead.
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -224,6 +233,9 @@ os-build/
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
 - `52983966317` — ✅ **SUCCESS** (5m29s, 2026-12-31T14:42:59Z→14:48:27Z): built bootable 2.3 GiB hybrid ISO + artifact `peppix-gleamos-1.0-amd64-iso` (artifact ID 18338490265). Log saved at `/tmp/opencode/run-52983966317.log`.
+- `52989253625` — **IN PROGRESS** (started 2026-12-31T15:18:40Z): rebuild with serial-console boot configs + new `boot-test` job (QEMU TCG 1536 MB, live login, diagnostics, gating checks). Watcher log `/tmp/opencode/peppix-run-watch3.log`.
+
+**Local artifact:** download stopped by user at ~33% (artifacts remain on GitHub for 14 days); `dist/` empty. ISO can be re-downloaded later via browser or `gh run download <run-id> -n peppix-gleamos-1.0-amd64-iso -D dist`.
 
 **Build status:**
 - ✅ `build-binaries.sh` — succeeded locally (11 binaries; 10 compiled + 1 prebuilt fallback locally) and in cloud (all 11 compiled from source incl. `gleam-wallpaper-daemon` with `libmpv-dev`).
