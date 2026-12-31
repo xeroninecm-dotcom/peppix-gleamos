@@ -313,7 +313,7 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
-**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 `669ec8b` + docs `84829b8`; Prompt 18 `79d73c6`)
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 `669ec8b` + docs `84829b8`; Prompt 18 `79d73c6` + docs `f613723`; Prompt 19 `037135a`)
 **Workflow trigger:** **MANUAL-ONLY** (`workflow_dispatch`) since Prompt 17 — pushing commits does NOT trigger a build. **Rule 2: ask the user before starting any ISO build.**
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
