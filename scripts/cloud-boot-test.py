@@ -57,6 +57,16 @@ CHECKS = [
     ("commands", "for c in gleam cf-spotlight-ui gleam-wallpaper-daemon gleam-update gleam-welcome cf-spotlight; do printf '%s=%s ' \"$c\" \"$(command -v $c 2>/dev/null || echo MISSING)\"; done; echo"),
 ]
 
+# Peppermint live user is peplive (see /etc/live/config.conf.d/10-user-setup.conf);
+# password is either the Debian live default "live" or Peppermint's "peplive".
+LOGIN_CANDIDATES = [
+    ("peplive", "live"),
+    ("peplive", "peplive"),
+    ("peplive", ""),
+    ("user", "live"),
+    ("user", "user"),
+]
+
 log_path = os.path.join(OUT, "serial.log")
 diag_path = os.path.join(OUT, "diagnostics.txt")
 json_path = os.path.join(OUT, "result.json")
@@ -114,12 +124,31 @@ try:
     result["checks"]["booted_to_login"] = True
     result["boot_seconds_to_login"] = boot_seconds
 
-    child.sendline("user")
-    child.expect(r"Password: ", timeout=60)
-    child.sendline("live")
-    child.expect(r"user@.*[#$] ", timeout=180)
-    print("Logged in as live user on ttyS0")
+    logged_in = False
+    used_creds = None
+    for user, pw in LOGIN_CANDIDATES:
+        print(f"Trying login {user!r} / {pw!r}...")
+        child.sendline(user)
+        idx = child.expect([r"Password: ", r"@[^\r\n]*[#$] ", r"login: "], timeout=45)
+        if idx == 1:
+            logged_in, used_creds = True, f"{user}/(no password)"
+            break
+        if idx == 2:
+            # back at a login prompt already (e.g. empty password account) — try next
+            continue
+        child.sendline(pw)
+        idx2 = child.expect([r"@[^\r\n]*[#$] ", r"Login incorrect", r"login: "], timeout=60)
+        if idx2 == 0:
+            logged_in, used_creds = True, f"{user}/{pw}"
+            break
+        if idx2 == 1:
+            child.expect(r"login: ", timeout=30)
+        # else: already at login prompt again
+    if not logged_in:
+        raise RuntimeError("could not log in with any credential candidate: " + repr(LOGIN_CANDIDATES))
+    print(f"Logged in as live user on ttyS0 with {used_creds!r}")
     result["checks"]["login_ok"] = True
+    result["login_credentials"] = used_creds
 
     for name, cmd in CHECKS:
         run_cmd(name, cmd)
