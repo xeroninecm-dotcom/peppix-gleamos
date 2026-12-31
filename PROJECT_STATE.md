@@ -264,7 +264,8 @@ Work done in response:
   - `scripts/cloud-boot-test.py`: new checks `glass_config`, `skel_defaults`, `xfce_compositor`, `cpu_governor`; new gating checks `glass_style_disabled` (services.conf ReduceTransparency=true + ContinuousCorners=false + shell.conf Style=1/MagnifiedIconSize=48 + gtk animations false) and `xfce_compositing_off`; new informational `iso_under_2gb`.
   - Docs updated: README.md (features, requirements/targets, Lite Mode section, build steps, status, commands, layout, agent rules), docs/INSTALL.md (no-glass/high-perf + slimming), docs/KNOWN-ISSUES.md (issues 4, 16, 17), docs/BENCHMARKS.md (Prompt 18 targets).
 - Validation: syntax checks (`bash -n`, `sh -n`, `py_compile`, XML parse) pass; `slim-rootfs.sh` tested on a synthetic rootfs tree (Tela symlinks, locale keep/remove, doc/man/apt clean, qcom/netronome removed, i915 kept, pocketsphinx removed); local `prepare-overlay.sh` re-run OK (2,009 files · 142 MB) with new skel/xfwm4 files verified.
-- **No ISO build was started** (Rule 2; waits for user's approval).
+- Committed `79d73c6` and pushed to `main`; `gh run list` right after the push showed no new run (latest remains canceled `52991245857`) → manual-only workflow respected.
+  - **No ISO build was started** (Rule 2; waits for user's approval).
 
 ---
 
@@ -295,7 +296,7 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
-**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 commits `669ec8b` + docs `84829b8`; Prompt 18 changes committed/pushed after this update)
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 `669ec8b` + docs `84829b8`; Prompt 18 `79d73c6`)
 **Workflow trigger:** **MANUAL-ONLY** (`workflow_dispatch`) since Prompt 17 — pushing commits does NOT trigger a build. **Rule 2: ask the user before starting any ISO build.**
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
