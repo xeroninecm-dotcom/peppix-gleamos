@@ -30,6 +30,11 @@ else
     echo "  reusing $ROOTFS"
 fi
 
+# Fix: remove any dangling symlinks in the rootfs that the overlay will overwrite
+# (e.g. xfwm4.xml symlink from original ISO that becomes invalid after overlay copy)
+echo "  [1d/6] Clearing dangling symlinks in rootfs"
+find -L "$ROOTFS" -type l ! -exec test -e {} \; -delete 2>/dev/null || true
+
 echo "== [2/6] Applying overlay =="
 cp -a "$OVERLAY/." "$ROOTFS/"
 # make sure ownership is root
