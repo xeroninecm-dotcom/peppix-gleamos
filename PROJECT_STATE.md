@@ -152,6 +152,11 @@ Work done in response:
 - Push automatically triggered the cloud workflow (push path filter matched): run **52983278273** "Build PEPPIX + GLEAMOS ISO" — status **queued** at time of writing.
 - `main` commit: `b351cc5`. Actions workflow id: `475750924`.
 
+### Prompt 10 — "ok" (monitor cloud build)
+- Checked run `52983278273` ("Build PEPPIX + GLEAMOS ISO"): status **in_progress** — steps 1–5 succeeded (Set up job, Checkout, Install build dependencies, Fetch GleamOS source, Download ISOs); step 6 "Mount ISOs read-only and extract root filesystems" in progress; steps 7–11 pending.
+- Started a background watcher: `gh run watch 52983278273 --exit-status` logging to `/tmp/opencode/peppix-run-watch.log` (shell id `sh_2cc8b30f1001922gphY0ot0oal`). Will be notified on completion, then report result / fix failures if any.
+- NOTE: pushing only `PROJECT_STATE.md` / `README.md` / `docs/**` does NOT re-trigger the workflow (path filter is `scripts/**`, `config/**`, `source/**`, `.github/workflows/build-iso.yml`).
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
