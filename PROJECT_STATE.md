@@ -164,6 +164,18 @@ Work done in response:
 - Fix `scripts/remaster-iso.sh`: dynamically find the tree's squashfs (`find . -maxdepth 4 -name '*.squashfs'`), replace **in place keeping the original filename** (`live/live.squashfs` stays `live/live.squashfs` — grub.cfg searches that exact path); only refresh `filesystem.packages`/`filesystem.size` if present; only write `.disk/info` if `.disk/` exists; only regenerate `sha512sum.txt` if it exists.
 - Committed `20b31bd` and pushed → triggered cloud run **52983966317** ("fix(build): auto-detect squashfs path") at 2026-12-31T14:42:59Z; background watcher log `/tmp/opencode/peppix-run-watch2.log`.
 
+### Prompt 12 — Cloud build SUCCESS (run 52983966317) 🎉
+- Watcher finished: run **52983966317** "Build PEPPIX + GLEAMOS ISO" — **SUCCESS in 5m29s** (job ID 164049739791). All steps green:
+  - Mount/extract: Peppermint squashfs found at `/mnt/peppermint/live/live.squashfs`; GleamOS at `/mnt/gleam/live/filesystem.squashfs`.
+  - **Compile: all 11 GleamOS binaries compiled from source** (cloud has `libmpv-dev` → `gleam-wallpaper-daemon` compiled from source too, 43,512 B; no prebuilt fallback needed). Binary sizes: cf-spotlight-ui 44,072; gleam-bench-ui 30,856; gleam-boot-ui 30,856; gleam-glass-ui 43,224; gleam-store-ui 47,320; gleam-update-ui 30,856; gleam-wallpaper-daemon 43,512; gleam-wallpaper-ui 47,240; gleam-webapps-ui 35,032; gleam-welcome-ui 26,760; gleamd 26,768.
+  - **Overlay:** 25 Cutefish packages (same 25 as 1.2.8), 3,309 file entries, overlay = **1,994 files, 139 MB** (1 file less than local — likely local fallback libmpv not needed since daemon built from source; local fallback-libs still present).
+  - **Squashfs:** built with mksquashfs zstd in 1m36s → `build/filesystem.squashfs` = **2,230,276,096 bytes** (2.1 GiB); replaced `live/live.squashfs` in place (was 1.9 GiB).
+  - **ISO:** xorriso in 9.1s → `dist/peppix-gleamos-1.0-amd64.iso` = **2,420,817,920 bytes** (2.3 GiB / 1,182,040 sectors). Verification output: El Torito catalog 80; boot img 1 = BIOS `/isolinux/isolinux.bin`; boot img 2 = UEFI `/boot/grub/efi.img`; System area: `MBR isohybrid cyl-align-on GPT APM`; partition offset 16; MBR partition 1 type 0x00 start 64 size 4,728,096; partition 2 type 0xef start 324 size 40,960 (EFI); GPT ISOHybrid.
+  - **Artifact:** `peppix-gleamos-1.0-amd64-iso` (artifact ID 18338490265, final size 2,420,818,766 bytes) uploaded. Download started to `/home/mvp/os-build/peppix-gleam/dist/` via `gh run download 52983966317 -n peppix-gleamos-1.0-amd64-iso -D dist` (background shell `sh_2cc933d2d0012FE3H4OjojnsQr`; slow 2.4 GB download, moved to background after 5 min).
+  - `dist/SHA256SUMS.txt` + `dist/BUILD-METRICS.txt` in artifact; sha256 verification pending download completion.
+  - Full run log saved at `/tmp/opencode/run-52983966317.log`.
+- Deliverable 6 (bootable ISO) now **built in cloud** — pending local checksum verification + VM boot test for deliverable 8 (runtime benchmarks).
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -195,14 +207,14 @@ os-build/
 
 **GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`, latest `20b31bd`)
 **Cloud build runs:**
-- `52983278273` — **FAILED** (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
-- `52983966317` — **IN PROGRESS** ("fix(build): auto-detect squashfs path", triggered by push at 2026-12-31T14:42:59Z). Watcher log: `/tmp/opencode/peppix-run-watch2.log`. Check with `gh run view 52983966317`.
+- `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
+- `52983966317` — ✅ **SUCCESS** (5m29s, 2026-12-31T14:42:59Z→14:48:27Z): built bootable 2.3 GiB hybrid ISO + artifact `peppix-gleamos-1.0-amd64-iso` (artifact ID 18338490265). Log saved at `/tmp/opencode/run-52983966317.log`.
 
 **Build status:**
-- ✅ `build-binaries.sh` — succeeded locally (11 binaries).
-- ✅ `prepare-overlay.sh` — succeeded locally after bug fix: overlay at `peppix-gleam/build/overlay/` = 1,995 files, 142 MB.
-- ⏳ `remaster-iso.sh` — **NOT run locally** (Rule 1: heavy build). Running in GitHub Actions (run 52983966317) after layout fix.
-- ⏳ ISO artifact — pending result of run 52983966317; download via `gh run download 52983966317 -n peppix-gleamos-1.0-amd64-iso`.
+- ✅ `build-binaries.sh` — succeeded locally (11 binaries; 10 compiled + 1 prebuilt fallback locally) and in cloud (all 11 compiled from source incl. `gleam-wallpaper-daemon` with `libmpv-dev`).
+- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB) and in cloud (1,994 files, 139 MB).
+- ✅ `remaster-iso.sh` — succeeded in GitHub Actions run 52983966317: squashfs 2,230,276,096 B (zstd), ISO 2,420,817,920 B, BIOS+UEFI El Torito, MBR isohybrid+GPT+APM verified.
+- 🟡 ISO artifact — downloaded to `~/os-build/peppix-gleam/dist/peppix-gleamos-1.0-amd64.iso` (download in progress at doc update time) + `SHA256SUMS.txt` + `BUILD-METRICS.txt`. Next: verify sha256, boot test in QEMU/KVM (≤1.5 GB RAM), fill `docs/BENCHMARKS.md`.
 - Docs added: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
 
 **Two Peppermint layouts (important):**
@@ -227,7 +239,7 @@ os-build/
 | 3 | Dependency and compatibility report | ✅ Done (`research/3-DEPENDENCY-COMPATIBILITY-REPORT.md`) |
 | 4 | Custom distribution source tree | ✅ Created (`peppix-gleam/`) — mostly complete |
 | 5 | Reproducible build scripts | ✅ Written (`build-binaries.sh`, `prepare-overlay.sh`, `remaster-iso.sh`, `build-all.sh`) + ✅ cloud workflow `.github/workflows/build-iso.yml` |
-| 6 | Custom bootable ISO | ⏳ Not built yet — must run on GitHub Actions (artifact `peppix-gleamos-1.0-amd64-iso`) |
+| 6 | Custom bootable ISO | ✅ Built in cloud (run 52983966317, 2.3 GiB, BIOS+UEFI verified structurally) — artifact `peppix-gleamos-1.0-amd64-iso`; runtime boot test pending |
 | 7 | Installation instructions | ✅ Written (`docs/INSTALL.md`) |
 | 8 | RAM and boot benchmarks | 🟡 Build-side metrics measured locally; runtime benchmarks pending booted ISO (`docs/BENCHMARKS.md` has methodology + placeholder table) |
 | 9 | Known issues and recovery instructions | ✅ Written (`docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`) |
