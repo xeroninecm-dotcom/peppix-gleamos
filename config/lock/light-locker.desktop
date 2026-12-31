@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Light Locker (disabled)
+Comment=PEPPIX + GLEAMOS: screen locking is disabled by default
+Hidden=true
+X-GNOME-Autostart-enabled=false

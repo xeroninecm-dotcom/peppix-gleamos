@@ -2,10 +2,10 @@
 
 ## 1. Where to get the ISO
 
-Per project Rule 1, the ISO is built in the cloud, not on this PC.
+Per project Rules 1 & 2, the ISO is built in the cloud (not on this PC) and **only after the user asks for a build**.
 
-1. Push this source tree (`peppix-gleam/`) to a GitHub repository (the tree root must contain `scripts/`, `config/`, `source/`, `packages/`, `docs/`, `.github/`).
-2. Open **Actions → "Build PEPPIX + GLEAMOS ISO" → Run workflow**.
+1. Ask the user before starting a build. Pushing commits does not trigger anything (the workflow is manual-only).
+2. Open **Actions → "Build PEPPIX + GLEAMOS ISO" → Run workflow** (or `gh workflow run build-iso.yml`).
    - Optional inputs: `peppermint_iso_url`, `gleamos_iso_url` (defaults point to PeppermintOS Debian Trixie amd64 and GleamOS v1.3.0).
 3. When the run finishes, download the artifact `peppix-gleamos-1.0-amd64-iso` and extract `peppix-gleamos-1.0-amd64.iso`.
 4. Verify: `sha256sum peppix-gleamos-1.0-amd64.iso` against `SHA256SUMS.txt` from the artifact.
@@ -30,8 +30,14 @@ Safe choices:
 ## 3. What you get
 
 - **Foundation:** Peppermint OS (Debian 13 Trixie, APT, NetworkManager, PulseAudio/PipeWire, printer support, Xfce 4).
-- **Added desktop:** Cutefish Flow (Wayland) from GleamOS 1.2.8/1.3.0 packages — select **"Cutefish (Wayland)"** in the LightDM session menu.
-- **Fallback session:** Xfce (Peppermint) remains available in the session menu.
+- **Added desktop:** Cutefish Flow (Wayland) from GleamOS 1.2.8/1.3.0 packages — LightDM **autologins directly into Cutefish (Wayland)** with no password prompt.
+- **Fallback session:** Xfce (Peppermint) stays installed; run `gleam session xfce` to switch the autologin/default session to Xfce (immediately restarts LightDM), and `gleam session cutefish` to switch back. `gleam session status` shows the current selection.
+- **No password / no lock screen / root by default:**
+  - Live user `peplive` has an empty password; console login accepts Enter for the password.
+  - `sudo` is passwordless for everyone (also `root`), polkit never prompts.
+  - The `root` account is enabled with `/bin/bash` and an empty password.
+  - Lock screens are disabled: `light-locker` autostart is hidden/removed, `light-locker`, `light-locker-command` and `xflock4` are no-ops, and Xfce power-manager `lock-screen` is `false`.
+  - The same defaults are applied on an installed system at first boot by `gleam-firstboot.service`.
 - **GleamOS apps/features integrated:**
   - `gleamd` hotkey daemon + Spotlight (`cf-spotlight`, Win / Alt+Space)
   - Gleam Wallpaper Studio + 31 wallpapers (in `/usr/share/backgrounds/cutefishos/`)
@@ -64,6 +70,8 @@ Override marker: `~/.config/gleam/manual-glass` (if present, tuner will not over
 ```bash
 gleam status          # tier, Lite Mode, RAM, disk
 gleam tier            # current hardware tier
+gleam session xfce    # switch default/autologin session to Xfce (X11)
+gleam session cutefish # switch back to Cutefish (Wayland)
 gleam bench           # system health card
 gleam spotlight       # Spotlight search
 gleam webapps         # web apps studio

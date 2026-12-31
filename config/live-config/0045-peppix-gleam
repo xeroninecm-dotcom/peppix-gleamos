@@ -1,0 +1,115 @@
+#!/bin/sh
+# PEPPIX + GLEAMOS — live-config component.
+# Runs after 0030-user-setup and 0040-sudo on every live boot:
+#   * no passwords: root + live user have empty passwords (PAM nullok)
+#   * root enabled by default with /bin/bash
+#   * passwordless sudo (NOPASSWD for everyone)
+#   * autologin straight into Cutefish Wayland (no greeter, no password)
+#   * no lock screen: locker autostart removed, locker commands are no-ops
+
+. /usr/lib/live/config.sh
+
+Init ()
+{
+    if component_was_executed "peppix-gleam"
+    then
+        exit 0
+    fi
+
+    echo -n " peppix-gleam"
+}
+
+Config ()
+{
+    _live_user="${LIVE_USERNAME:-}"
+    if [ -z "${_live_user}" ] || ! id "${_live_user}" >/dev/null 2>&1
+    then
+        _live_user="$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd 2>/dev/null)"
+    fi
+    [ -n "${_live_user}" ] || _live_user="peplive"
+
+    # 1. Empty passwords for root + live user(s): no password prompts anywhere.
+    for _u in root "${_live_user}" peplive user
+    do
+        id "${_u}" >/dev/null 2>&1 || continue
+        usermod -p '' "${_u}" 2>/dev/null || passwd -d "${_u}" >/dev/null 2>&1 || true
+    done
+
+    # 2. Root usable by default (bash shell, unlocked).
+    usermod -s /bin/bash root 2>/dev/null || true
+    usermod -U root 2>/dev/null || true
+
+    # 3. Live user in admin + autologin groups.
+    getent group autologin >/dev/null 2>&1 || groupadd -r autologin 2>/dev/null || true
+    for _u in "${_live_user}" peplive user
+    do
+        id "${_u}" >/dev/null 2>&1 || continue
+        usermod -a -G sudo,users,autologin "${_u}" 2>/dev/null || true
+    done
+
+    # 4. Passwordless sudo: ensure sudoers includes sudoers.d and ours is valid.
+    if [ -f /etc/sudoers ] && ! grep -qE '^[[:space:]]*[@#]includedir[[:space:]]+/etc/sudoers\.d' /etc/sudoers
+    then
+        printf '\n@includedir /etc/sudoers.d\n' >> /etc/sudoers
+    fi
+    if [ -f /etc/sudoers.d/99-peppix-gleam ]
+    then
+        chown root:root /etc/sudoers.d/99-peppix-gleam 2>/dev/null || true
+        chmod 0440 /etc/sudoers.d/99-peppix-gleam
+    fi
+
+    # 5. Autologin straight to Cutefish Wayland (no greeter, no password).
+    #    Writes both lightdm.conf (highest priority) and the conf.d drop-in.
+    if [ -x /usr/libexec/cutefish-compat/gleam-session-config ]
+    then
+        /usr/libexec/cutefish-compat/gleam-session-config "${_live_user}" cutefish-wayland || true
+    else
+        mkdir -p /etc/lightdm/lightdm.conf.d
+        cat > /etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf <<EOF
+[Seat:*]
+autologin-user=${_live_user}
+autologin-user-timeout=0
+autologin-session=cutefish-wayland
+user-session=cutefish-wayland
+greeter-hide-users=false
+EOF
+        chmod 0644 /etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf
+    fi
+
+    # 6. No lock screens: remove locker autostart entries, neutralize binaries.
+    rm -f /etc/xdg/autostart/light-locker.desktop \
+          /etc/xdg/autostart/xfce4-screensaver.desktop 2>/dev/null || true
+    for _b in /usr/bin/light-locker /usr/bin/light-locker-command /usr/bin/xflock4
+    do
+        [ -e "${_b}" ] || continue
+        cat > "${_b}" <<'EOF'
+#!/bin/sh
+# PEPPIX + GLEAMOS — screen locking is disabled by default.
+exit 0
+EOF
+        chmod 0755 "${_b}"
+    done
+
+    # 7. Xfce power-manager default: lock-screen = false.
+    mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+    cat > /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-power-manager" version="1.0">
+  <property name="xfce4-power-manager" type="empty">
+    <property name="lock-screen" type="bool" value="false"/>
+  </property>
+</channel>
+EOF
+
+    mkdir -p /var/lib/live/config
+    touch /var/lib/live/config/peppix-gleam
+}
+
+Cmdline ()
+{
+    :
+}
+
+Cmdline
+Init
+Config

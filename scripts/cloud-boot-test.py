@@ -2,8 +2,9 @@
 """PEPPIX + GLEAMOS — cloud QEMU boot test (no KVM required, serial console).
 
 Boots the built live ISO in QEMU (TCG), waits for the serial login prompt,
-logs in as the Debian live user (user / live), runs diagnostics inside the VM
-and writes everything to boot-test-logs/.
+logs in as the live user WITHOUT a password (falling back to legacy passwords
+only to report that the no-password change failed), runs diagnostics inside the
+VM and writes everything to boot-test-logs/.
 
 Usage: python3 scripts/cloud-boot-test.py [path/to/iso]
 """
@@ -55,14 +56,26 @@ CHECKS = [
     ("systemd_blame", "systemd-analyze blame 2>&1 | head -12"),
     ("swap_zram", "swapon --show 2>/dev/null | head -5; zramctl 2>/dev/null | head -5; true"),
     ("commands", "for c in gleam cf-spotlight-ui gleam-wallpaper-daemon gleam-update gleam-welcome cf-spotlight; do printf '%s=%s ' \"$c\" \"$(command -v $c 2>/dev/null || echo MISSING)\"; done; echo"),
+    # Passwordless / no-lock / root-default guarantees
+    ("password_status", "for u in root peplive user; do id \"$u\" >/dev/null 2>&1 && { printf '%s: ' \"$u\"; passwd -S \"$u\" 2>&1; }; done; true"),
+    ("shadow_root", "sudo -n awk -F: '$1==\"root\"{print \"root_shadow=\" ($2==\"\" ? \"EMPTY\" : \"SET\")}' /etc/shadow 2>&1"),
+    ("sudo_nopasswd", "sudo -n true 2>&1 && echo SUDO_NOPASSWD_OK || echo SUDO_REQUIRES_PASSWORD"),
+    ("sudoers", "sudo -n grep -E '^(Defaults|root|%sudo)' /etc/sudoers.d/99-peppix-gleam 2>&1 || echo MISSING"),
+    ("pam", "grep -E 'pam_unix.so' /etc/pam.d/common-auth"),
+    ("lightdm_effective", "lightdm --show-config 2>/dev/null | grep -iE 'autologin|user-session' | head -12 || true; echo '--- drop-ins ---'; cat /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null"),
+    ("lock_screen", "cat /etc/xdg/autostart/light-locker.desktop 2>&1 | head -8; echo '--- xflock4 ---'; head -4 /usr/bin/xflock4 2>&1; echo '--- running lockers ---'; ps -C light-locker,xfce4-screensaver,xscreensaver -o comm= 2>/dev/null | grep -q . && echo LOCKER_RUNNING || echo NO_LOCKER_RUNNING"),
+    ("live_component", "ls -l /var/lib/live/config/peppix-gleam 2>&1; systemctl is-active live-config.service 2>&1"),
 ]
 
-# Peppermint live user is peplive (see /etc/live/config.conf.d/10-user-setup.conf);
-# password is either the Debian live default "live" or Peppermint's "peplive".
+# The live user peplive should have NO password; empty-password candidates come
+# first. Legacy passwords are tried last only so the diagnostics can report
+# that the no-password change did not take effect (gating check fails then).
 LOGIN_CANDIDATES = [
+    ("peplive", ""),
+    ("user", ""),
+    ("root", ""),
     ("peplive", "live"),
     ("peplive", "peplive"),
-    ("peplive", ""),
     ("user", "live"),
     ("user", "user"),
 ]
@@ -143,7 +156,8 @@ try:
             break
         if idx2 == 1:
             child.expect(r"login: ", timeout=30)
-        # else: already at login prompt again
+        # else: already at login prompt again; small pause before next attempt
+        time.sleep(0.5)
     if not logged_in:
         raise RuntimeError("could not log in with any credential candidate: " + repr(LOGIN_CANDIDATES))
     print(f"Logged in as live user on ttyS0 with {used_creds!r}")
@@ -208,14 +222,40 @@ c["graphical_target_active"] = len(lightdm_lines) > 1 and lightdm_lines[1].strip
 # NOTE: gleamd only exists in a graphical session; informational, not gating.
 c["gleamd_running"] = "gleamd" in outputs.get("gleamd_rss_kb", "") and "not running" not in outputs.get("gleamd_rss_kb", "")
 
+# Passwordless / no-lock / root-default checks
+creds = result.get("login_credentials") or ""
+c["login_empty_password"] = creds.endswith("/") or "(no password)" in creds
+c["sudo_nopasswd_ok"] = "SUDO_NOPASSWD_OK" in outputs.get("sudo_nopasswd", "")
+c["root_password_empty"] = "root_shadow=EMPTY" in outputs.get("shadow_root", "")
+c["pam_nullok"] = "nullok" in outputs.get("pam", "")
+le = outputs.get("lightdm_effective", "")
+c["autologin_configured"] = (
+    "autologin-user=" in le
+    and "autologin-session=cutefish-wayland" in le
+    and "user-session=cutefish-wayland" in le
+)
+lock = outputs.get("lock_screen", "")
+lock_l = lock.lower()
+c["lockscreen_disabled"] = (
+    ("hidden=true" in lock_l or "no such file" in lock_l or "cannot access" in lock_l)
+    and "disabled by default" in lock
+    and "no_locker_running" in lock_l
+)
+
 gating = [
     "booted_to_login",
     "login_ok",
+    "login_empty_password",
     "branding_peppix_gleamos",
     "branding_debian_trixie",
     "tier_vm_fast",
     "lite_mode_on",
     "cutefish_session_present",
+    "sudo_nopasswd_ok",
+    "root_password_empty",
+    "pam_nullok",
+    "autologin_configured",
+    "lockscreen_disabled",
 ]
 failed = [k for k in gating if not c.get(k)]
 

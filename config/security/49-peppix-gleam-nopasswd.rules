@@ -1,0 +1,11 @@
+/* PEPPIX + GLEAMOS — never prompt for an administrator password via polkit.
+ * sudo is passwordless too (see /etc/sudoers.d/99-peppix-gleam).
+ */
+polkit.addRule(function(action, subject) {
+    if (subject.user == "root" ||
+        subject.isInGroup("sudo") ||
+        subject.isInGroup("wheel") ||
+        subject.isInGroup("users")) {
+        return polkit.Result.YES;
+    }
+});

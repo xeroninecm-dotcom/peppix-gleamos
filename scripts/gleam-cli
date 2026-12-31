@@ -40,6 +40,7 @@ Usage:
   gleam bug                             Bug Reporter (diagnostics + GitHub Issue)
   gleam boot-win                        One-shot reboot into Windows
   gleam tier                            Show current hardware tier
+  gleam session [cutefish|xfce|status]  Switch default session (autologin, applied now)
 EOF
 }
 
@@ -239,6 +240,41 @@ case "${1:-}" in
         else
             echo "cf-boot-win not installed."
             exit 1
+        fi
+        ;;
+    session|switch-session)
+        shift
+        case "${1:-status}" in
+            cutefish|wayland)
+                SESS="cutefish-wayland"; NAME="Cutefish (Wayland)" ;;
+            xfce|x11)
+                SESS="xfce"; NAME="Xfce (X11)" ;;
+            status|"")
+                echo "Current session defaults:"
+                grep -hE '^(autologin-session|user-session)=' \
+                    /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null || echo "(not configured)"
+                exit 0 ;;
+            *)
+                echo "Usage: gleam session [cutefish|xfce|status]" >&2
+                exit 1 ;;
+        esac
+        _cur_user="$(id -un)"
+        if [ "$_cur_user" = "root" ]; then
+            _cur_user="$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)"
+        fi
+        if [ -x /usr/libexec/cutefish-compat/gleam-session-config ]; then
+            sudo /usr/libexec/cutefish-compat/gleam-session-config "$_cur_user" "$SESS"
+        else
+            sudo mkdir -p /etc/lightdm/lightdm.conf.d
+            printf '[Seat:*]\nautologin-session=%s\nuser-session=%s\n' "$SESS" "$SESS" \
+                | sudo tee /etc/lightdm/lightdm.conf.d/60-peppix-gleam-session.conf >/dev/null
+            sudo chmod 0644 /etc/lightdm/lightdm.conf.d/60-peppix-gleam-session.conf
+        fi
+        echo "Default session set to ${NAME}."
+        if [ "${2:-}" != "--no-restart" ]; then
+            echo "Restarting display manager to apply..."
+            sudo systemctl restart lightdm 2>/dev/null \
+                || sudo systemctl restart display-manager 2>/dev/null || true
         fi
         ;;
     -h|--help|"")

@@ -1,0 +1,77 @@
+#!/bin/sh
+# PEPPIX + GLEAMOS — configure LightDM autologin user + session.
+# No greeter, no password: the selected user logs straight into the chosen
+# desktop session. Writes both /etc/lightdm/lightdm.conf (loaded last, highest
+# priority) and /etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf.
+#
+# Usage: gleam-session-config <existing-username> [cutefish|xfce]
+set -eu
+
+USER_NAME="${1:-}"
+SESSION="${2:-cutefish-wayland}"
+
+case "$SESSION" in
+    cutefish|cutefish-wayland|wayland) SESSION="cutefish-wayland" ;;
+    xfce|xfce4|x11) SESSION="xfce" ;;
+    *)
+        echo "Unknown session: $SESSION (use cutefish or xfce)" >&2
+        exit 1
+        ;;
+esac
+
+if [ -z "$USER_NAME" ] || ! id "$USER_NAME" >/dev/null 2>&1; then
+    echo "Usage: $0 <existing-username> [cutefish|xfce]" >&2
+    exit 1
+fi
+
+DROPIN_DIR="/etc/lightdm/lightdm.conf.d"
+mkdir -p "$DROPIN_DIR"
+cat > "$DROPIN_DIR/50-peppix-gleam.conf" <<EOF
+[Seat:*]
+autologin-user=${USER_NAME}
+autologin-user-timeout=0
+autologin-session=${SESSION}
+user-session=${SESSION}
+greeter-hide-users=false
+EOF
+chmod 0644 "$DROPIN_DIR/50-peppix-gleam.conf"
+rm -f "$DROPIN_DIR/60-peppix-gleam-session.conf"
+
+MAIN="/etc/lightdm/lightdm.conf"
+if [ -f "$MAIN" ]; then
+    sed -i -r \
+        -e '/^[[:space:]]*autologin-user[[:space:]]*=.*/d' \
+        -e '/^[[:space:]]*autologin-user-timeout[[:space:]]*=.*/d' \
+        -e '/^[[:space:]]*autologin-session[[:space:]]*=.*/d' \
+        -e '/^[[:space:]]*user-session[[:space:]]*=.*/d' \
+        "$MAIN"
+    tmp="$(mktemp "${MAIN}.XXXXXX")"
+    awk -v user="$USER_NAME" -v session="$SESSION" '
+        BEGIN { done = 0 }
+        /^[[:space:]]*\[Seat:\*\]/ {
+            print
+            if (!done) {
+                print "autologin-user=" user
+                print "autologin-user-timeout=0"
+                print "autologin-session=" session
+                print "user-session=" session
+                done = 1
+            }
+            next
+        }
+        { print }
+        END {
+            if (!done) {
+                print ""
+                print "[Seat:*]"
+                print "autologin-user=" user
+                print "autologin-user-timeout=0"
+                print "autologin-session=" session
+                print "user-session=" session
+            }
+        }
+    ' "$MAIN" > "$tmp"
+    chmod 0644 "$tmp"
+    chown root:root "$tmp" 2>/dev/null || true
+    mv "$tmp" "$MAIN"
+fi

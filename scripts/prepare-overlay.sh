@@ -97,6 +97,26 @@ install -Dm0644 "$CONFIG/autostart/gleam-welcome.desktop"   "$OVERLAY/etc/xdg/au
 install -Dm0644 "$CONFIG/autostart/gleam-wallpaper-sync.desktop" "$OVERLAY/etc/xdg/autostart/gleam-wallpaper-sync.desktop"
 install -Dm0644 "$CONFIG/autostart/gleam-auto-visual.desktop"    "$OVERLAY/etc/xdg/autostart/gleam-auto-visual.desktop"
 
+echo "== [4b/7] Layering no-password / no-lockscreen / passwordless-sudo defaults =="
+install -Dm0440 "$CONFIG/security/99-peppix-gleam.sudoers" "$OVERLAY/etc/sudoers.d/99-peppix-gleam"
+install -Dm0644 "$CONFIG/security/49-peppix-gleam-nopasswd.rules" "$OVERLAY/etc/polkit-1/rules.d/49-peppix-gleam-nopasswd.rules"
+install -Dm0644 "$CONFIG/lightdm/50-peppix-gleam.conf" "$OVERLAY/etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf"
+# Shared LightDM autologin/session helper (used by live hook, firstboot, `gleam session`)
+install -Dm0755 "$CONFIG/session/gleam-session-config" "$OVERLAY/usr/libexec/cutefish-compat/gleam-session-config"
+# No lock screen: hide the light-locker autostart and neutralize locker binaries.
+install -Dm0644 "$CONFIG/lock/light-locker.desktop" "$OVERLAY/etc/xdg/autostart/light-locker.desktop"
+install -Dm0644 "$CONFIG/lock/xfce4-power-manager.xml" "$OVERLAY/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml"
+for b in light-locker light-locker-command xflock4; do
+    install -Dm0755 "$CONFIG/lock/$b" "$OVERLAY/usr/bin/$b"
+done
+# Live boot hook (runs after live-config user-setup + sudo components)
+install -Dm0755 "$CONFIG/live-config/0045-peppix-gleam" "$OVERLAY/usr/lib/live/config/0045-peppix-gleam"
+# Installed-system first-boot hook (counterpart of the live-config hook)
+install -Dm0755 "$CONFIG/systemd/gleam-firstboot.sh" "$OVERLAY/usr/libexec/cutefish-compat/gleam-firstboot.sh"
+install -Dm0644 "$CONFIG/systemd/gleam-firstboot.service" "$OVERLAY/etc/systemd/system/gleam-firstboot.service"
+mkdir -p "$OVERLAY/etc/systemd/system/multi-user.target.wants"
+ln -sf /etc/systemd/system/gleam-firstboot.service "$OVERLAY/etc/systemd/system/multi-user.target.wants/gleam-firstboot.service"
+
 echo "== [5/7] Copying GleamOS assets (wallpapers, thumbs, cutefish configs, fonts) =="
 mkdir -p "$OVERLAY/usr/share/backgrounds"
 [[ -d "$GLEAM_ROOT/usr/share/backgrounds/cutefishos" ]] && cp -a "$GLEAM_ROOT/usr/share/backgrounds/cutefishos" "$OVERLAY/usr/share/backgrounds/"

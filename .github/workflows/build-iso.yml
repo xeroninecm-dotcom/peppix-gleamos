@@ -1,7 +1,10 @@
 name: Build PEPPIX + GLEAMOS ISO
 
-# Cloud build ONLY — rule 1 of PROJECT_STATE.md: no heavy local builds.
-# Trigger from the GitHub UI ("Run workflow") or on push to main.
+# Cloud build ONLY — rules of PROJECT_STATE.md:
+#   1. No heavy local builds — run builds in GitHub Actions.
+#   2. NEVER start an ISO build without asking the user first.
+# Manual-only: pushing commits does NOT trigger a build. Only an explicit
+# workflow_dispatch (GitHub UI "Run workflow" / `gh workflow run`) builds.
 on:
   workflow_dispatch:
     inputs:
@@ -13,13 +16,6 @@ on:
         description: "GleamOS ISO URL (for Cutefish packages + wallpapers)"
         required: false
         default: "https://github.com/Spidermonkey1234/gleam-os/releases/download/v1.3.0/gleam-os-1.3.0-amd64.iso"
-  push:
-    branches: [ main ]
-    paths:
-      - "scripts/**"
-      - "config/**"
-      - "source/**"
-      - ".github/workflows/build-iso.yml"
 
 permissions:
   contents: read

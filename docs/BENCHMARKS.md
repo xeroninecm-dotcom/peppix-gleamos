@@ -1,6 +1,6 @@
 # BENCHMARKS — RAM & BOOT
 
-Status: 2026-12-31 — runtime benchmarks **pending** until the cloud-built ISO is booted in a VM / on hardware.
+Status: 2026-12-31 — cloud ISO built (run `52983966317`) and QEMU boot test reached the branded login prompt in **59.1 s** (TCG, 1536 MB, run `52989253625`). Full post-login RAM benchmarks are **pending the next approved build** (after the Prompt 17 no-password/no-lock changes; builds are manual-only).
 
 ## 1. Build-side metrics (measured locally)
 
@@ -15,6 +15,15 @@ Status: 2026-12-31 — runtime benchmarks **pending** until the cloud-built ISO 
 | Peppermint extracted rootfs | 76,548 files, 1,374 binaries in `/usr/bin` |
 | Peppermint ISO | 1,852,153,856 B squashfs (xz) originally; ~1.7 GB ISO |
 | Source/research footprint | GleamOS repo clone ~small; extracted GleamOS root 5.1 GB; research docs — written |
+
+### Cloud build metrics (GitHub Actions, run `52983966317` / `52989253625`)
+
+| Metric | Value |
+|--------|-------|
+| Squashfs rebuilt (zstd, level 12, 256K block) | 2,230,276,096 B (~2.1 GiB) |
+| Final hybrid ISO (BIOS + UEFI) | 2,420,817,920 B (~2.25 GiB) |
+| Boot to login prompt (QEMU TCG, 1536 MB, 2 vCPU, serial console) | **59.1 s** (run `52989253625`) |
+| Boot target reached | LightDM login prompt with `PEPPIX + GLEAMOS 1.0 PepOS-Live ttyS0` branding; `live-config.service` and `gleam-hw-tune.service` OK |
 
 ## 2. Runtime benchmark methodology (to run after ISO is built)
 
@@ -53,4 +62,5 @@ zramctl 2>/dev/null || true
 
 | Date | Image (sha256 short) | Session / Tier | Idle RAM | Boot to greeter | Boot to desktop | Notes |
 |------|----------------------|----------------|----------|-----------------|-----------------|-------|
-| — | — | — | pending | pending | pending | pending cloud ISO |
+| 2026-12-31 | run `52989253625` | login prompt (VM, TCG) | pending | 59.1 s | pending | booted to branded login; login creds wrong (`peplive` fixed); no post-login diagnostics |
+| — | next approved build | Cutefish Lite (VM) | pending | pending | pending | waits for user approval (Rule 2) |

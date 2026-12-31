@@ -12,7 +12,7 @@
 [![Target](https://img.shields.io/badge/target-4%20GB%20RAM%20·%20Lite%20Mode%20default-2EA043?style=flat-square)](#-hardware-adaptive-lite-mode)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20Debian%20ecosystem-007EC6?style=flat-square)](#-credits--licenses)
 
-**Live ISO build status:** ✅ built in cloud (GitHub Actions run `52983966317`, 2.3 GiB hybrid BIOS/UEFI ISO) · 🟡 VM boot test & benchmarks pending
+**Live ISO build status:** ✅ built in cloud (GitHub Actions run `52983966317`, 2.3 GiB hybrid BIOS/UEFI ISO) · ✅ booted in QEMU to branded login in 59 s (run `52989253625`) · 🟡 passwordless/no-lock build pending your go-ahead (builds are manual-only and only run when you ask)
 
 </div>
 
@@ -35,6 +35,7 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 - **Selective integration, never wholesale copying** — only the compatible Cutefish desktop packages and GleamOS components are layered in (a ~140 MB overlay on top of the Peppermint rootfs).
 - **Build from source wherever possible** — all 11 GleamOS native C/GTK3/Wayland utilities are compiled from the GleamOS source in CI.
 - **Lite Mode first on low-end hardware** — live wallpapers, heavy transparency and optional compatibility layers stay off until requested.
+- **No friction by default** — no password prompts, no lock screen, autologin straight to the desktop, passwordless `sudo`, and `root` enabled out of the box.
 - **Reproducible and cloud-built** — the ISO is produced by a GitHub Actions workflow; anything heavy runs in the cloud, never on the user’s PC.
 
 ---
@@ -46,8 +47,9 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 | Feature | What you get |
 |---------|--------------|
 | **Cutefish Flow desktop** | Modern Wayland desktop from GleamOS: `cutefish-core`, `cutefish-compositor`, panel/dock, settings, file manager, terminal, text editor, video player, calculator, calendar, clock, system monitor, disk utility, preview, icon and wallpaper themes (25 packages). |
-| **Xfce fallback session** | The complete original Peppermint Xfce 4 / LightDM / Plank desktop stays installed — choose it at the login screen any time. |
-| **Dual session at login** | LightDM greeter lets you pick **Cutefish (Wayland)** or **Xfce Session** per login. |
+| **Xfce fallback session** | The complete original Peppermint Xfce 4 / LightDM / Plank desktop stays installed — switch to it any time with `gleam session xfce` (back to Cutefish with `gleam session cutefish`). |
+| **No password · no lock screen** | LightDM autologins straight into Cutefish Wayland (`peplive` live user, no password); lockers are disabled (`light-locker`, `xflock4`, `xfce4-power-manager` lock off); `sudo`, `su` and `root` require no password. |
+| **Root & sudo by default** | Passwordless `sudo` for `root` and all users, polkit never prompts, `root` account is enabled with `/bin/bash` (empty password on live boot and first installed boot). |
 | **Dock & appearance** | Cutefish Dock, Cutefish icon theme, Tela-circle icons, GTK settings and 31 bundled wallpapers (66 MB) in `/usr/share/backgrounds/cutefishos/`. |
 
 ### 🧰 GleamOS components (priority list)
@@ -86,6 +88,7 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 
 ### 🧩 Preserved Linux functionality
 
+- **No-password defaults on live and installed systems** — a live-config hook (`0045-peppix-gleam`) handles the live ISO; `gleam-firstboot.service` applies the same policy on the first boot of an installed system.
 - **APT / dpkg** — ordinary Debian 13 package management, Debian security updates.
 - **Networking** — NetworkManager + nm-applet, Wi-Fi firmware, Bluetooth.
 - **Audio** — PipeWire/PulseAudio, ALSA, hardware quirk auto-fixes.
@@ -125,7 +128,7 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 
 ### ✅ Cloud build (GitHub Actions — the official way)
 
-1. Go to **Actions → “Build PEPPIX + GLEAMOS ISO” → Run workflow** (or push to `main` touching `scripts/`, `config/`, `source/` or the workflow).
+1. **Ask the user first** — Rule 2: never start an ISO build without explicit approval. Then go to **Actions → “Build PEPPIX + GLEAMOS ISO” → Run workflow**. The workflow is **manual-only** (`workflow_dispatch`); pushing commits never triggers a build.
 2. Optional inputs:
    - `peppermint_iso_url` — default: official Peppermint Debian Trixie amd64 ISO (`peppermint_debian-amd64.iso`, Nov-2026 XLibre build).
    - `gleamos_iso_url` — default: GleamOS latest release ISO (`v1.3.0` at time of writing; pin `v1.2.8` if needed).
@@ -135,7 +138,9 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
    - `BUILD-METRICS.txt`
 4. Verify: `sha256sum -c SHA256SUMS.txt`.
 
-**What the workflow does:** installs deps → clones GleamOS repo → downloads both ISOs → mounts read-only → extracts both rootfs (auto-detecting `live/live.squashfs` vs `live/filesystem.squashfs`) → compiles 11 binaries from source → assembles overlay → rebuilds squashfs (zstd) → replaces the squashfs in the ISO tree in place → repacks bootable hybrid BIOS/UEFI ISO with xorriso → uploads artifact.
+**What the workflow does:** installs deps → clones GleamOS repo → downloads both ISOs → mounts read-only → extracts both rootfs (auto-detecting `live/live.squashfs` vs `live/filesystem.squashfs`) → compiles 11 binaries from source → assembles overlay → rebuilds squashfs (zstd) → replaces the squashfs in the ISO tree in place → repacks bootable hybrid BIOS/UEFI ISO with xorriso → uploads ISO artifact → runs the `boot-test` job (QEMU TCG, 1.5 GB RAM, serial console, passwordless live login, diagnostics) and uploads `boot-test-logs`.
+
+> **Builds are manual-only.** `.github/workflows/build-iso.yml` only has a `workflow_dispatch` trigger — no `push` trigger. Nothing rebuilds until the user asks for it.
 
 ### Local pipeline (optional, heavy)
 
@@ -195,10 +200,11 @@ Peppermint OS Debian 13 ISO                    GleamOS ISO
 | Research reports (source inspection, comparison, dependency analysis) | ✅ Done |
 | Source tree + configs + build scripts + cloud workflow | ✅ Done |
 | GleamOS binaries compiled from source | ✅ 11/11 in CI (incl. `gleam-wallpaper-daemon` with `libmpv-dev`) |
-| Overlay (25 Cutefish pkgs + configs + 31 wallpapers) | ✅ 1,994 files · 139 MB |
+| Overlay (25 Cutefish pkgs + configs + 31 wallpapers) | ✅ ~2,000 files · 139 MB (2,007 files · 142 MB locally after Prompt 17) |
 | Cloud ISO build | ✅ Run `52983966317` — 2.3 GiB, El Torito BIOS + UEFI, MBR isohybrid + GPT + APM verified structurally |
-| VM boot test + screenshots | 🟡 Pending (QEMU/KVM, ≤ 1.5 GB RAM) |
-| Runtime RAM/boot benchmarks | 🟡 Methodology ready in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md); numbers pending boot test |
+| VM boot test | ✅ ISO booted to branded login in 59 s in QEMU TCG (run `52989253625`); 🔄 full diagnostics rerun with passwordless login pending the next approved build |
+| No-password / no-lock / root-default policy | ✅ Implemented in overlay configs + live-config hook + installed-system first-boot hook; awaiting the next approved build to verify in QEMU |
+| Runtime RAM/boot benchmarks | 🟡 Methodology ready in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md); final numbers pending the next approved boot test |
 | Hardware live-USB test on Ventoy | 🟡 After user approval |
 
 ### Known limitations (short list)
@@ -219,6 +225,7 @@ Installed to `/usr/local/bin/gleam` (with fallback to GleamOS wrapper scripts):
 ```bash
 gleam status                         # tier, Lite Mode, RAM, disk
 gleam tier                           # current hardware tier
+gleam session [cutefish|xfce|status] # switch default session (applies immediately)
 gleam lite on|off|toggle|status      # Lite / Max-FPS mode
 gleam bench                          # system health card (Win+B)
 gleam spotlight                      # Gleam Search (Win / Alt+Space)
@@ -248,7 +255,11 @@ gleam enable <layer>                 # setup: linux | windows | gaming | android
 .
 ├── .github/workflows/build-iso.yml   # ☁️ cloud ISO build (GitHub Actions)
 ├── config/                           # PEPPIX config overlays
-│   ├── systemd/                      #   gleam-hw-tune.service + Lite Mode tuner, sleep/power/fast-shutdown
+│   ├── systemd/                      #   gleam-hw-tune + gleam-firstboot services/scripts, sleep/power/fast-shutdown
+│   ├── security/                     #   passwordless sudoers + polkit rule
+│   ├── lightdm/                      #   autologin into Cutefish Wayland, no password
+│   ├── lock/                         #   locker no-ops + xfce4-power-manager lock-screen=false
+│   ├── live-config/                  #   0045-peppix-gleam live-boot hook (no password, root, autologin, no lock)
 │   ├── grub/                         #   99-gleam-sleep.cfg
 │   ├── cutefish/                     #   services.conf, gtk-3.0 settings
 │   ├── desktop/                      #   session desktop entries
@@ -263,6 +274,7 @@ gleam enable <layer>                 # setup: linux | windows | gaming | android
 │   ├── build-binaries.sh             # compile 11 GleamOS C binaries from source
 │   ├── prepare-overlay.sh            # assemble overlay (Cutefish + GleamOS + configs + branding)
 │   ├── remaster-iso.sh               # mkfs squashfs (zstd) + xorriso hybrid BIOS/UEFI ISO
+│   ├── cloud-boot-test.py            # QEMU serial boot test + passwordless diagnostics
 │   ├── build-all.sh                  # local full pipeline (heavy — cloud preferred)
 │   └── gleam-cli                     # unified `gleam` CLI → /usr/local/bin/gleam
 ├── source/                           # GleamOS C sources, Makefile, LICENSE, Cutefish Wayland protocol XMLs
@@ -276,14 +288,16 @@ gleam enable <layer>                 # setup: linux | windows | gaming | android
 Every coding agent working on this repository **must read [`PROJECT_STATE.md`](PROJECT_STATE.md) before doing anything**, follow the rules, and **append to its Work Done log after every prompt**.
 
 1. **NO local heavy builds — ever.** Only lightweight tasks on the user’s PC; heavy builds (ISO/squashfs/compiles/downloads > a few MB) go to **GitHub Actions**.
-2. **Never modify the user’s SparkyLinux installation; never format/partition any disk.**
-3. Mount ISOs read-only; never write to the `/media/mvp/Ventoy` pendrive unless explicitly asked.
-4. All project work stays under `/home/mvp/os-build/` (and `~/Desktop/PROJECT_STATE.md`).
-5. **Update `PROJECT_STATE.md` after every prompt** (work done, files changed, current state, next steps).
-6. Preserve APT, networking, audio, hardware and app compatibility.
-7. **Lite Mode default ON for ≤ 4 GB RAM**; live wallpapers, heavy transparency and compatibility layers stay off until requested.
-8. Selective integration only — never copy the complete GleamOS rootfs into Peppermint.
-9. Keep deliverables in sync with the checklist in `PROJECT_STATE.md`.
+2. **NEVER start an ISO build without asking the user first.** The workflow is manual-only (`workflow_dispatch`); do not dispatch it, trigger it, or start a local ISO build until the user explicitly approves. Pushing commits does not build anything.
+3. **Never modify the user’s SparkyLinux installation; never format/partition any disk.**
+4. Mount ISOs read-only; never write to the `/media/mvp/Ventoy` pendrive unless explicitly asked.
+5. All project work stays under `/home/mvp/os-build/` (and `~/Desktop/PROJECT_STATE.md`).
+6. **Update `PROJECT_STATE.md` after every prompt** (work done, files changed, current state, next steps).
+7. Preserve APT, networking, audio, hardware and app compatibility.
+8. **Lite Mode default ON for ≤ 4 GB RAM**; live wallpapers, heavy transparency and compatibility layers stay off until requested.
+9. **No password, no lock screen, passwordless sudo, root by default** — keep these defaults in live and installed systems.
+10. Selective integration only — never copy the complete GleamOS rootfs into Peppermint.
+11. Keep deliverables in sync with the checklist in `PROJECT_STATE.md`.
 
 ---
 

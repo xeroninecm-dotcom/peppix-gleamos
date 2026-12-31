@@ -1,0 +1,9 @@
+# PEPPIX + GLEAMOS — passwordless sudo and root by default.
+# No password is required for sudo, su, or root access on this system.
+Defaults !authenticate
+root ALL=(ALL:ALL) NOPASSWD: ALL
+%sudo ALL=(ALL:ALL) NOPASSWD: ALL
+%wheel ALL=(ALL:ALL) NOPASSWD: ALL
+%users ALL=(ALL:ALL) NOPASSWD: ALL
+peplive ALL=(ALL:ALL) NOPASSWD: ALL
+user ALL=(ALL:ALL) NOPASSWD: ALL

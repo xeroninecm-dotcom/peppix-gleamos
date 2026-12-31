@@ -1,0 +1,3 @@
+#!/bin/sh
+# PEPPIX + GLEAMOS — screen locking is disabled by default.
+exit 0

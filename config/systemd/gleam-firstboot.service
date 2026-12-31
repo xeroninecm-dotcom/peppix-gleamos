@@ -1,0 +1,15 @@
+[Unit]
+Description=PEPPIX + GLEAMOS First-Boot Setup (no password, no lock screen, autologin)
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=display-manager.service lightdm.service
+ConditionPathExists=!/run/live/medium
+ConditionPathExists=!/var/lib/gleam/firstboot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/cutefish-compat/gleam-firstboot.sh
+RemainAfterExit=yes
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

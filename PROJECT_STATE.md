@@ -2,21 +2,23 @@
 
 > **READ THIS FILE FIRST.** Every coding agent working on this project must read this file before doing anything, follow the rules below, and update the "Work Done" section after every prompt/task.
 
-**Last updated:** 2026-12-31 (initial full history written)
+**Last updated:** 2026-12-31 (Prompt 17: manual-only builds + no-password/no-lock/root-default policy)
 
 ---
 
 ## 0. RULES FOR ALL CODING AGENTS (READ FIRST)
 
 1. **NO LOCAL HEAVY BUILDS — EVER.** Do **not** build anything locally on this machine beyond lightweight / trivial checks that are possible on the device (small compiles of single files, config edits, reading/mounting files, quick tests). Any big build (ISO build, full package builds, heavy compiles, full squashfs compression, large downloads) must be done in **GitHub Actions cloud workflows** — not on this PC. If a build is needed, write/prepare the workflow or scripts so the user can run it on GitHub Actions.
-2. **Never modify the user's existing SparkyLinux installation** and **never format, partition, or repartition any disk/drive.**
-3. **Mount ISOs read-only** (`-o loop,ro`) and never write to `/media/mvp/Ventoy` unless the user explicitly asks (e.g. to copy the final ISO).
-4. **All project work lives under `/home/mvp/os-build/`** (source tree, extracted roots, build outputs, research docs). Do not scatter files elsewhere.
-5. **Update this file (`/home/mvp/Desktop/PROJECT_STATE.md`) after every prompt/work item is done:** append what was done, files created/changed, current state, and next steps.
-6. Preserve normal Linux functionality when building: APT, networking, audio, hardware support, application compatibility.
-7. **Lite Mode must be the default on low-end hardware (≤ 4 GB RAM)** — disable live wallpapers, heavy transparency, and optional compatibility layers until requested.
-8. Do not copy the complete GleamOS root filesystem into the Peppermint base — selectively integrate compatible components and build Debian packages where possible.
-9. Keep deliverables in sync with the checklist in section 7.
+2. **NEVER START AN ISO BUILD WITHOUT ASKING THE USER FIRST.** The workflow is **manual-only** (`workflow_dispatch`; no `push` trigger). Do not dispatch it, trigger it, or start a local ISO build until the user explicitly approves. Pushing commits must not build anything. Ask first, wait for the answer, then build.
+3. **Never modify the user's existing SparkyLinux installation** and **never format, partition, or repartition any disk/drive.**
+4. **Mount ISOs read-only** (`-o loop,ro`) and never write to `/media/mvp/Ventoy` unless the user explicitly asks (e.g. to copy the final ISO).
+5. **All project work lives under `/home/mvp/os-build/`** (source tree, extracted roots, build outputs, research docs). Do not scatter files elsewhere.
+6. **Update this file (`/home/mvp/Desktop/PROJECT_STATE.md`) after every prompt/work item is done:** append what was done, files created/changed, current state, and next steps.
+7. Preserve normal Linux functionality when building: APT, networking, audio, hardware support, application compatibility.
+8. **Lite Mode must be the default on low-end hardware (≤ 4 GB RAM)** — disable live wallpapers, heavy transparency, and optional compatibility layers until requested.
+9. **No password, no lock screen, passwordless sudo, root by default** — the OS must not ask for a password at login/boot, must have no lock screen, and must give passwordless `sudo` + enabled `root` by default (live and installed systems).
+10. Do not copy the complete GleamOS root filesystem into the Peppermint base — selectively integrate compatible components and build Debian packages where possible.
+11. Keep deliverables in sync with the checklist in section 7.
 
 ---
 
@@ -26,6 +28,7 @@
 - **Foundation:** Peppermint OS (Debian-based, Xfce desktop) — from local ISO.
 - **Selectively integrate** GleamOS components from the real GitHub project: **https://github.com/Spidermonkey1234/gleam-os** (NOT LimeOS).
 - **Target hardware:** user's PC with **4 GB RAM** class (actual build machine: Intel Celeron N3060, 3.7 GB RAM).
+- **System defaults (Prompt 17):** no password required anywhere, no lock screen, autologin into Cutefish Wayland, passwordless `sudo`, `root` enabled by default (empty password, `/bin/bash`); dual session switchable via `gleam session xfce|cutefish`.
 - **Priority GleamOS components (1–10):**
   1. Cutefish desktop integration
   2. Gleam Dock and desktop appearance
@@ -209,6 +212,27 @@ Work done in response:
 - Fixed `scripts/cloud-boot-test.py`: login now loops over candidates `[(peplive,live),(peplive,peplive),(peplive,""),(user,live),(user,user)]`, handles "Login incorrect" + re-prompt, records `login_credentials`, raises if none work.
 - Committed `7cbab99`, pushed → cloud run **52991245857** started 2026-12-31T15:31:58Z; watcher log `/tmp/opencode/peppix-run-watch4.log`.
 
+### Prompt 17 — "one new rule only build iso after asking me. and in this os no password required. no lock. sudo and root by default. no lockscreen."
+- **Rule change:** workflow `.github/workflows/build-iso.yml` is now **manual-only** (`workflow_dispatch` only; the `push` trigger was removed). Canceled the auto-triggered run `52991245857` (user request). Pushed commits no longer build anything; builds only happen after explicit user approval. Updated README agent rules + INSTALL.md + this file.
+- **No-password / no-lock / root-default implementation:**
+  - New config files:
+    - `config/security/99-peppix-gleam.sudoers` → `/etc/sudoers.d/99-peppix-gleam` (mode 0440): `Defaults !authenticate`, `NOPASSWD` for `root`, `%sudo`, `%wheel`, `%users`, `peplive`, `user`.
+    - `config/security/49-peppix-gleam-nopasswd.rules` → `/etc/polkit-1/rules.d/49-peppix-gleam-nopasswd.rules`: polkit always returns `YES` for root/sudo/wheel/users (no password dialogs).
+    - `config/lightdm/50-peppix-gleam.conf` → `/etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf`: `autologin-user=peplive`, `autologin-user-timeout=0`, `autologin-session=cutefish-wayland`, `user-session=cutefish-wayland`.
+    - `config/lock/light-locker.desktop` → `/etc/xdg/autostart/light-locker.desktop` (`Hidden=true`).
+    - `config/lock/{light-locker,light-locker-command,xflock4}` → no-op scripts overwriting `/usr/bin/*` (locking does nothing).
+    - `config/lock/xfce4-power-manager.xml` → `/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml` (`lock-screen=false`).
+    - `config/live-config/0045-peppix-gleam` → `/usr/lib/live/config/0045-peppix-gleam` (executable): live boot hook after `0030-user-setup` + `0040-sudo`; clears passwords for `root` + live user via `usermod -p ''` (`passwd -d` fallback), sets root shell `/bin/bash`, adds live user to `sudo,users,autologin`, ensures `@includedir /etc/sudoers.d` in `/etc/sudoers`, writes LightDM autologin drop-in with detected live user, removes locker autostarts / neutralizes binaries, writes Xfce power-manager no-lock XML, touches `/var/lib/live/config/peppix-gleam`.
+    - `config/systemd/gleam-firstboot.sh` + `config/systemd/gleam-firstboot.service` (enabled in `multi-user.target.wants`, conditions skip live) → installed-system first boot: clears root + first UID≥1000 user passwords, enables root, adds user to sudo/users/autologin, writes LightDM autologin drop-in for that user, disables lockers, marker `/var/lib/gleam/firstboot-done`.
+  - `scripts/prepare-overlay.sh`: new step `[4b/7]` installs all of the above into the overlay.
+  - `scripts/gleam-cli`: new `gleam session [cutefish|xfce|status]` command → writes `/etc/lightdm/lightdm.conf.d/60-peppix-gleam-session.conf` (overrides session) and restarts LightDM so Xfce fallback is reachable despite autologin.
+  - `scripts/cloud-boot-test.py`: empty-password login candidates now come first (`peplive/""`, `user/""`, `root/""`, legacy passwords last), added checks for password status, root shadow EMPTY, `sudo -n` NOPASSWD, sudoers file, PAM `nullok`, effective LightDM autologin/session config, lock-screen neutralization + no running lockers, live component marker; new gating checks `login_empty_password`, `sudo_nopasswd_ok`, `root_password_empty`, `pam_nullok`, `autologin_configured`, `lockscreen_disabled`.
+  - `config/systemd/gleam-hw-tune.sh`: live-medium guard fixed to `! -d /run/live/medium` (works for both `live/live.squashfs` and old `filesystem.squashfs` layouts; prevents creating a swapfile on the live USB).
+  - Shared helper `config/session/gleam-session-config` → `/usr/libexec/cutefish-compat/gleam-session-config` (used by `0045-peppix-gleam`, `gleam-firstboot.sh`, `gleam session`): rewrites `/etc/lightdm/lightdm.conf` `[Seat:*]` with `autologin-user`, `autologin-user-timeout=0`, `autologin-session`, `user-session` and writes the same to `/etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf` (so values override base `lightdm.conf` regardless of drop-in load order). Tested locally against a copy of the base `lightdm.conf` (cutefish → xfce switch and no-`[Seat:*]` fallback).
+  - Docs updated: README.md (status, no-password/no-lock/root-default features, manual-only builds, agent rules), docs/INSTALL.md (build/build approval, session switching, no-password defaults), docs/KNOWN-ISSUES.md (issues 1, 7, 14, new 15 security note), docs/BENCHMARKS.md (cloud build metrics + 59.1 s QEMU boot measurement).
+  - Validation: `bash -n` / `sh -n` clean on all touched scripts; `python3 -m py_compile scripts/cloud-boot-test.py` clean; XML parses; workflow triggers confirmed = `workflow_dispatch` only (`grep`); local `prepare-overlay.sh` re-run OK → overlay 2,007 files · 142 MB with all new files at expected paths/modes (sudoers 0440, helper 0755, firstboot symlink in `multi-user.target.wants`). Note: `visudo` and PyYAML not installed on host, so sudoers syntax was reviewed manually and YAML checked by grep.
+  - **No ISO build was started** after these changes (per new rule; waits for user's go-ahead).
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -225,12 +249,12 @@ os-build/
 ├── peppermint-root/                   # extracted Peppermint squashfs (~2.7 GB)
 └── peppix-gleam/                      # custom distribution source tree
     ├── packages/base-packages.list
-    ├── config/{systemd,grub,cutefish,desktop,autostart,apt,xfce,plymouth}
-    ├── scripts/{build-binaries.sh, prepare-overlay.sh, remaster-iso.sh, build-all.sh, gleam-cli}
+    ├── config/{systemd,security,lightdm,lock,live-config,grub,cutefish,desktop,autostart,apt,xfce,plymouth}
+    ├── scripts/{build-binaries.sh, prepare-overlay.sh, remaster-iso.sh, build-all.sh, cloud-boot-test.py, gleam-cli}
     ├── source/{*.c, Makefile, LICENSE, protocols/*.xml}
     ├── build/{bin/, fallback-libs/, overlay/, proto-gen/, ...}
     ├── iso/                           # target for final ISO (not built yet)
-    ├── docs/                          # empty — remaining docs to write
+    ├── docs/{INSTALL,KNOWN-ISSUES,RECOVERY,BENCHMARKS}.md
     └── overlays/                      # empty scaffolding
 ```
 
@@ -238,21 +262,22 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
-**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`, latest `20b31bd`)
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`, latest before Prompt 17 `cdf9913`; Prompt 17 changes pushed after this update)
+**Workflow trigger:** **MANUAL-ONLY** (`workflow_dispatch`) since Prompt 17 — pushing commits does NOT trigger a build. **Rule 2: ask the user before starting any ISO build.**
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
 - `52983966317` — ✅ **SUCCESS** (5m29s, 2026-12-31T14:42:59Z→14:48:27Z): built bootable 2.3 GiB hybrid ISO + artifact `peppix-gleamos-1.0-amd64-iso` (artifact ID 18338490265). Log saved at `/tmp/opencode/run-52983966317.log`.
 - `52989253625` — ⚠️ build-iso ✅ (6m42s) but boot-test ❌ (4m57s): ISO booted to login in 59.1 s (PEPPIX+GLEAMOS branding shown, gleam-hw-tune ran OK, LightDM starting) but `user`/`live` login rejected → Peppermint live creds are `peplive` (fixed in `7cbab99`).
-- `52991245857` — **IN PROGRESS** (started 2026-12-31T15:31:58Z): rebuild + boot-test with peplive credential loop. Watcher log `/tmp/opencode/peppix-run-watch4.log`.
+- `52991245857` — ❌ **CANCELED** by user request (was auto-triggered by push of `7cbab99`, stopped at ~3m21s during binary compile after the user announced the "ask before build" rule).
 
-**Local artifact:** download stopped by user at ~33% (artifacts remain on GitHub for 14 days); `dist/` empty. ISO can be re-downloaded later via browser or `gh run download <run-id> -n peppix-gleamos-1.0-amd64-iso -D dist`.
+**Local artifact:** download stopped by user at ~33%; `dist/` empty. Artifacts from old runs remain on GitHub for 14 days but pre-date the no-password/manual-build changes. Re-download later via browser or `gh run download <run-id> -n peppix-gleamos-1.0-amd64-iso -D dist`.
 
 **Build status:**
 - ✅ `build-binaries.sh` — succeeded locally (11 binaries; 10 compiled + 1 prebuilt fallback locally) and in cloud (all 11 compiled from source incl. `gleam-wallpaper-daemon` with `libmpv-dev`).
-- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB) and in cloud (1,994 files, 139 MB).
+- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB; 2,007 files after Prompt 17 additions) and in cloud (1,994 files, 139 MB).
 - ✅ `remaster-iso.sh` — succeeded in GitHub Actions run 52983966317: squashfs 2,230,276,096 B (zstd), ISO 2,420,817,920 B, BIOS+UEFI El Torito, MBR isohybrid+GPT+APM verified.
-- 🟡 ISO artifact — downloaded to `~/os-build/peppix-gleam/dist/peppix-gleamos-1.0-amd64.iso` (download in progress at doc update time) + `SHA256SUMS.txt` + `BUILD-METRICS.txt`. Next: verify sha256, boot test in QEMU/KVM (≤1.5 GB RAM), fill `docs/BENCHMARKS.md`.
-- Docs added: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
+- 🟡 ISO artifact — no local ISO (download canceled); latest built ISO artifacts (runs 52983966317 / 52989253625) pre-date the new no-password/no-lock policy. Next build (only after user approval) will include them and the full cloud boot test.
+- Docs present: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
 
 **Two Peppermint layouts (important):**
 - Local ISO (March 2026, used for research/extraction): `live/filesystem.squashfs`, `.disk/info`, `sha512sum.txt`, `pool/`, `dists/`; 1.7 GB.
@@ -281,7 +306,7 @@ os-build/
 | 8 | RAM and boot benchmarks | 🟡 Build-side metrics measured locally; runtime benchmarks pending booted ISO (`docs/BENCHMARKS.md` has methodology + placeholder table) |
 | 9 | Known issues and recovery instructions | ✅ Written (`docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`) |
 
-**Note on Rule 1 vs deliverables:** because big builds must run on GitHub Actions, deliverable 6 should be produced by a cloud workflow (scripts already prepared; needs a workflow YAML + repo push/artifacts). The previous sessions already ran `build-binaries.sh` locally (lightweight single-file compiles) and launched `prepare-overlay.sh` (file copy operations) — future heavy steps (squashfs/ISO build) should move to cloud actions.
+**Note on Rules 1 & 2 vs deliverables:** big builds must run in GitHub Actions (Rule 1) and **only after the user asks** (Rule 2; workflow is manual-only). Deliverable 6's ISO has been produced in cloud (run 52983966317) and boot-started in QEMU (run 52989253625, 59.1 s to login); the next approved build will validate the passwordless/no-lock/root-default changes and the updated boot test. Local work has been limited to lightweight single-file compiles, overlay file copies, config edits and syntax checks.
 
 ---
 
@@ -298,17 +323,22 @@ os-build/
 - `packages/base-packages.list` includes `gparted` twice and some package names may not exist exactly in Debian Trixie repos (e.g. `socket-activated-printing`, `polkit-kde-agent-1`) — needs validation before any apt-based rebuild.
 - No Ice app found inside Peppermint's extracted rootfs; treat as optional/post-install; GleamOS `gleam-webapps-ui` is the primary web-app solution.
 - `~/os-build/peppix-gleam/config/apt` and `overlays/` directories are placeholders (empty scaffolding).
+- **Prompt 17 policy (no password · no lock · sudo/root by default):** implemented via static overlay files (sudoers.d, polkit rule, LightDM autologin drop-in, locker no-op stubs, hidden light-locker autostart, Xfce power-manager XML) + live-config component `0045-peppix-gleam` + installed-system `gleam-firstboot.service`. Not yet verified in a VM because no build is allowed without user approval. Assumption: PAM `common-auth` has `pam_unix.so nullok` (confirmed in local Peppermint rootfs); boot test now gates on `pam_nullok`. The installer's own password screen is not removed; first-boot service clears the installed user's/root's passwords and enables autologin.
+- **Local rootfs oddity:** several files in `~/os-build/peppermint-root` (e.g. `/usr/bin/live-config`, `/etc/sudoers`, Xfce XML defaults, locker binaries) are 0 bytes / appear truncated from the earlier local extraction, so static assumptions should be checked against the cloud-fresh rootfs; overlay/scripts do not depend on local file content.
+- `gleam-hw-tune.sh` live-medium check fixed to `! -d /run/live/medium` (Prompt 17).
+- `gleam session xfce|cutefish` added so the Xfce fallback remains reachable despite autologin (writes `/etc/lightdm/lightdm.conf.d/60-peppix-gleam-session.conf` and restarts LightDM).
 
 ---
 
 ## 6. NEXT STEPS (SUGGESTED ORDER)
 
-1. Watch cloud run `52983278273` (`gh run watch 52983278273`); if it fails, read logs (`gh run view 52983278273 --log-failed`), fix, push (push to main re-triggers workflow). On success download artifact: `gh run download 52983278273 -n peppix-gleamos-1.0-amd64-iso`.
-2. Boot the resulting ISO in a VM with ≤1.5 GB RAM (`qemu-system-x86_64 -enable-kvm -m 1536 -cdrom ...`) and verify: LightDM shows Cutefish (Wayland) + Xfce sessions, `cat /run/gleam-tier`, `gleam lite status`, `gleamd` running, `gleam webapps/wallpaper/bench` launch. Fill `docs/BENCHMARKS.md` results table.
-3. Copy tested ISO to Ventoy pendrive (`/media/mvp/Ventoy`) only after user approval; test live boot on hardware.
-4. Validate `base-packages.list` against Debian Trixie repos (fix duplicates/placeholder names).
-5. Optionally register Cutefish packages properly in dpkg or package them as .debs for clean APT management.
-6. After every future prompt/task: **append a new entry under "Work Done" in this file and update sections 3–6 accordingly.**
+1. **Ask the user whether to start a new ISO build** (Rule 2). Only after explicit approval: `gh workflow run build-iso.yml` (workflow is manual-only; do NOT push to trigger). Watch the run; fix any failures locally with lightweight checks and push (pushes do not rebuild).
+2. After the approved build + boot test pass: download the artifact (or read `boot-test-logs` directly from the run) and verify the new gating checks: empty-password live login, `sudo -n` OK, root shadow EMPTY, PAM nullok, LightDM autologin → `cutefish-wayland`, lockers removed/no-op and none running, tier `vm-fast`, Lite Mode ON. Fill `docs/BENCHMARKS.md` results table from `boot-test-logs`.
+3. Optionally test Xfce fallback with `gleam session xfce` in the VM / on hardware.
+4. Copy tested ISO to Ventoy pendrive (`/media/mvp/Ventoy`) only after user approval; test live boot on hardware.
+5. Validate `base-packages.list` against Debian Trixie repos (fix duplicates/placeholder names).
+6. Optionally register Cutefish packages properly in dpkg or package them as .debs for clean APT management.
+7. After every future prompt/task: **append a new entry under "Work Done" in this file and update sections 3–6 accordingly.**
 
 ---
 
@@ -324,8 +354,11 @@ ls ~/os-build/research/*.md
 # Build binaries (lightweight; already succeeded)
 bash ~/os-build/peppix-gleam/scripts/build-binaries.sh
 
-# Assemble overlay
+# Assemble overlay (lightweight file copy, validates new config installs locally)
 bash ~/os-build/peppix-gleam/scripts/prepare-overlay.sh
+
+# Trigger cloud build — ONLY AFTER ASKING THE USER (Rule 2; manual-only workflow)
+# gh workflow run build-iso.yml
 
 # Full remaster (HEAVY — per Rule 1, should run in GitHub Actions, not locally)
 bash ~/os-build/peppix-gleam/scripts/remaster-iso.sh

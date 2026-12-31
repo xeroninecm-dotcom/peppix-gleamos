@@ -172,8 +172,8 @@ if [[ "$LOW_SPEC" == "1" ]]; then
     done
 fi
 
-# Safety swapfile on <=1.6 GB RAM installed disks
-if [[ "$MEM_KB" -le 1700000 && ! -f /run/live/medium/live/filesystem.squashfs ]]; then
+# Safety swapfile on <=1.6 GB RAM installed disks (never on a live medium)
+if [[ "$MEM_KB" -le 1700000 && ! -d /run/live/medium ]]; then
     if [[ ! -f /swapfile ]] && [[ "$(df -Pm / | awk 'NR==2{print $4}')" -gt 3000 ]]; then
         fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none
         chmod 0600 /swapfile
