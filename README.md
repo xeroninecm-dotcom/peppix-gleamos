@@ -1,57 +1,311 @@
-# PEPPIX + GLEAMOS
+<div align="center">
 
-A custom Linux distribution combining **Peppermint OS** (Debian 13 Trixie + Xfce foundation) with selectively integrated **GleamOS** components — Cutefish desktop, Gleam Spotlight, Wallpaper Studio, Web Apps, Updater, Welcome, system health tools, and hardware-adaptive **Lite Mode** (default ON on ≤ 4 GB RAM).
+# ⚡ PEPPIX + GLEAMOS
 
-- Reference project: https://github.com/Spidermonkey1234/gleam-os (MIT)
-- Foundation ISO: Peppermint OS Debian Trixie amd64
-- Target hardware: 4 GB RAM class PCs (built/tested on Intel Celeron N3060, 3.7 GB RAM)
+### *Peppermint power. GleamOS glow.*
 
-## ⚠️ READ FIRST — project rules
+**A lightweight Debian 13 “Trixie” custom Linux distribution** — built on the rock-solid **Peppermint OS** foundation (Xfce · LightDM · APT · full hardware support), selectively infused with the **GleamOS** desktop experience (Cutefish Flow · Spotlight · Wallpaper Studio · Web Apps · Welcome · Studio apps · adaptive Lite Mode).
 
-Every coding agent **must read [`PROJECT_STATE.md`](PROJECT_STATE.md) before doing anything**. Key rules:
+[![Build ISO](https://github.com/xeroninecm-dotcom/peppix-gleamos/actions/workflows/build-iso.yml/badge.svg)](https://github.com/xeroninecm-dotcom/peppix-gleamos/actions/workflows/build-iso.yml)
+[![Base](https://img.shields.io/badge/base-Peppermint%20OS%20·%20Debian%2013%20Trixie-A80030?style=flat-square)](#-requirements)
+[![Desktop](https://img.shields.io/badge/desktop-Cutefish%20Flow%20%2B%20Xfce%20fallback-6C4DFF?style=flat-square)](#-features)
+[![Target](https://img.shields.io/badge/target-4%20GB%20RAM%20·%20Lite%20Mode%20default-2EA043?style=flat-square)](#-hardware-adaptive-lite-mode)
+[![License](https://img.shields.io/badge/license-MIT%20%2B%20Debian%20ecosystem-007EC6?style=flat-square)](#-credits--licenses)
 
-1. **NO local heavy builds.** Only lightweight tasks on this device; heavy builds (ISO, squashfs, full compiles) run in **GitHub Actions**.
-2. Never modify SparkyLinux or format/partition disks.
-3. Mount ISOs read-only; never write to the Ventoy pendrive unless explicitly asked.
-4. All work under the project tree; update `PROJECT_STATE.md` after every prompt.
-5. Lite Mode default ON for ≤ 4 GB RAM; preserve APT/networking/audio/hardware/app compatibility.
-6. Selective integration only — never copy the complete GleamOS root filesystem.
+**Live ISO build status:** ✅ built in cloud (GitHub Actions run `52983966317`, 2.3 GiB hybrid BIOS/UEFI ISO) · 🟡 VM boot test & benchmarks pending
 
-## Build (cloud)
+</div>
 
-Push to `main` or run the workflow manually:
+---
 
-**Actions → "Build PEPPIX + GLEAMOS ISO" → Run workflow**
+## 📖 What is PEPPIX + GLEAMOS?
 
-- Inputs (optional): `peppermint_iso_url`, `gleamos_iso_url`
-- Artifact: `peppix-gleamos-1.0-amd64-iso` (ISO + `SHA256SUMS.txt` + `BUILD-METRICS.txt`)
+**PEPPIX + GLEAMOS** is a custom Linux distribution that starts from the **Peppermint OS Debian Trixie amd64 live image** and *selectively* integrates the best of **[GleamOS](https://github.com/Spidermonkey1234/gleam-os)** on top of it — without copying the whole GleamOS root filesystem and without sacrificing any of Peppermint’s normal Linux functionality.
 
-## Repository layout
+The idea is simple:
+
+> **Peppermint’s stable, fully-compatible Debian base** — apt, networking, audio, printers, Bluetooth, drivers, Calamares installer, Xfce, LightDM
+> **+ GleamOS’s modern lightweight desktop layer** — Cutefish Flow (Wayland), Spotlight, Wallpaper Studio, Web Apps, Store, Updater, Welcome, Studio tools, and a hardware-adaptive Lite Mode that turns itself on for 4 GB RAM machines.
+
+The result is a distro that **feels like GleamOS** on capable hardware and **runs lean like Peppermint** on low-end machines — while remaining a normal, upgradeable Debian 13 system underneath.
+
+### Design principles
+
+- **Peppermint foundation, untouched core** — APT, networking, audio, hardware support and app compatibility are preserved.
+- **Selective integration, never wholesale copying** — only the compatible Cutefish desktop packages and GleamOS components are layered in (a ~140 MB overlay on top of the Peppermint rootfs).
+- **Build from source wherever possible** — all 11 GleamOS native C/GTK3/Wayland utilities are compiled from the GleamOS source in CI.
+- **Lite Mode first on low-end hardware** — live wallpapers, heavy transparency and optional compatibility layers stay off until requested.
+- **Reproducible and cloud-built** — the ISO is produced by a GitHub Actions workflow; anything heavy runs in the cloud, never on the user’s PC.
+
+---
+
+## ✨ Features
+
+### 🎨 Desktop experience
+
+| Feature | What you get |
+|---------|--------------|
+| **Cutefish Flow desktop** | Modern Wayland desktop from GleamOS: `cutefish-core`, `cutefish-compositor`, panel/dock, settings, file manager, terminal, text editor, video player, calculator, calendar, clock, system monitor, disk utility, preview, icon and wallpaper themes (25 packages). |
+| **Xfce fallback session** | The complete original Peppermint Xfce 4 / LightDM / Plank desktop stays installed — choose it at the login screen any time. |
+| **Dual session at login** | LightDM greeter lets you pick **Cutefish (Wayland)** or **Xfce Session** per login. |
+| **Dock & appearance** | Cutefish Dock, Cutefish icon theme, Tela-circle icons, GTK settings and 31 bundled wallpapers (66 MB) in `/usr/share/backgrounds/cutefishos/`. |
+
+### 🧰 GleamOS components (priority list)
+
+| # | Component | Description | CLI |
+|---|-----------|-------------|-----|
+| 1 | **Cutefish desktop** | Full Cutefish Flow desktop stack (Wayland compositor + shell + apps) overlaid from GleamOS packages. | session menu |
+| 2 | **Gleam Dock & appearance** | Cutefish dock, glass/transparency settings, icon theme, curated wallpapers. | `gleam glass` |
+| 3 | **Gleam Spotlight** | Fast app/file launcher on `Win` / `Alt+Space`, powered by `gleamd` hotkey daemon + `cf-spotlight-ui`. | `gleam spotlight`, `gleam key` |
+| 4 | **Gleam Wallpaper Studio** | 4K static & live-video wallpapers (`gleam-wallpaper-daemon` + `gleam-wallpaper-ui`). **Disabled in Lite Mode.** | `gleam wallpaper` |
+| 5 | **Gleam Update** | Updater with pre-update snapshots and one-click rollback (`gleam-update-ui`). | `gleam update [check\|apply\|rollback]` |
+| 6 | **Gleam Clipboard History** | Clipboard manager with search (`Win+V`). | `gleam clip` |
+| 7 | **Gleam Web Apps** | Turn any website into a standalone dock/web app (`gleam-webapps-ui`). | `gleam webapps` |
+| 8 | **Gleam Welcome** | First-boot welcome screen with starter picks and one-click tuning (`gleam-welcome-ui`). | `gleam welcome` |
+| 9 | **System health utilities** | Health card, diagnostics, self-heal, benchmark, GPU check, boost, boot UI (`gleam-bench-ui`, `gleam-boot-ui`, `gleam-store-ui`, `gleam-glass-ui`). | `gleam bench`, `gleam doctor --fix`, `gleam gpu`, `gleam boost`, `gleam boot`, `gleam store` |
+| 10 | **Hardware-adaptive Lite Mode** | Automatic hardware tier detection with **Lite Mode ON by default on ≤ 4 GB RAM**. | `gleam lite [on\|off\|toggle\|status]`, `gleam tier` |
+
+**Native GleamOS binaries (11, compiled from source in CI):**
+`gleamd` · `cf-spotlight-ui` · `gleam-wallpaper-daemon` · `gleam-wallpaper-ui` · `gleam-glass-ui` · `gleam-store-ui` · `gleam-update-ui` · `gleam-webapps-ui` · `gleam-boot-ui` · `gleam-bench-ui` · `gleam-welcome-ui`
+
+### ⚡ Hardware-adaptive Lite Mode
+
+`gleam-hw-tune.service` runs before the display manager (< 40 ms), tunes the kernel (MGLRU, THP=madvise, schedutil governor, laptop power tweaks, input permissions, audio quirks), classifies the machine and writes `/run/gleam-tier`:
+
+| Tier | Condition | Behaviour |
+|------|-----------|-----------|
+| `ultra` | > 6.5 GB RAM, modern GPU | Full visual effects |
+| `balanced` | 2.5–6.5 GB RAM, modern GPU | Full effects + ZRAM |
+| **`legacy-gpu`** | **≤ 4 GB RAM** or legacy GPU (pre-2013 Intel/NVIDIA) | **Lite Mode ON**: reduced transparency, live wallpapers off, compatibility layers idle |
+| `feather` | ≤ 1.6 GB RAM | Lite Mode + extra ZRAM + 1 GB swapfile on installed disks |
+| `vm-fast` | Virtual machine detected | VM-optimised Lite Mode |
+
+- Manual override: `gleam lite on|off|toggle|status` and `gleam tier`.
+- Transparency is written as `ReduceTransparency=true` into Cutefish’s `services.conf`; a `~/.config/gleam/manual-glass` marker protects your manual choice from being overwritten.
+- Compatibility layers (Wine, Waydroid, Darling, etc.) are installed but **never run until requested** — 0 MB idle RAM overhead.
+
+### 🧩 Preserved Linux functionality
+
+- **APT / dpkg** — ordinary Debian 13 package management, Debian security updates.
+- **Networking** — NetworkManager + nm-applet, Wi-Fi firmware, Bluetooth.
+- **Audio** — PipeWire/PulseAudio, ALSA, hardware quirk auto-fixes.
+- **Hardware** — full Debian kernel/firmware/GPU support, printers (CUPS), scanners, LTE modems.
+- **App compatibility** — Flatpak, Chromium/Firefox, LibreOffice, VLC, and standard Debian apps; optional Wine/Waydroid/Darling layers are on-demand only.
+- **Installer & recovery** — original Peppermint/Calamares live installer, recovery instructions, `gleam update rollback`.
+
+---
+
+## 💻 Requirements
+
+### To run the live ISO / install
+
+| | Minimum | Recommended | Test target |
+|---|---|---|---|
+| **CPU** | x86-64 (64-bit), 2 cores | 4 cores | Intel Celeron N3060 (2c/2t) |
+| **RAM** | 1.5 GB (feather tier) | 4 GB+ | **4 GB class — Lite Mode default** |
+| **Storage (live)** | 2 GB USB (Ventoy or dd) | 8 GB USB | Ventoy pendrive |
+| **Storage (installed)** | 12 GB | 25 GB+ | — |
+| **GPU** | Any X11-compatible (Xfce fallback) | Modern Intel/AMD/NVIDIA for Cutefish Wayland | legacy Intel GPU handled by Lite Mode |
+| **Firmware** | BIOS or UEFI (ISO is hybrid: El Torito BIOS + UEFI, MBR isohybrid + GPT + APM) | — | — |
+
+### To build (cloud — recommended)
+
+- A GitHub account + this repository (the workflow runs on `ubuntu-24.04`, needs no local toolchain).
+- Optional: nothing else — the workflow downloads Peppermint OS and GleamOS ISOs itself.
+
+### To build locally (not recommended — heavy; see Rules)
+
+- Linux x86-64 host with ~12 GB free disk, 4 GB+ RAM, root (`sudo`), and:
+  `gcc`, `make`, `pkg-config`, `wayland-scanner`, `squashfs-tools`, `xorriso`, `zstd`, `xz-utils`, `curl`, `libgtk-3-dev`, `libglib2.0-dev`, `libwayland-dev`, `libmpv-dev`, `libegl1-mesa-dev`, `libgles2-mesa-dev`, `libcairo2-dev`.
+- Rootfs sources: extracted Peppermint **Debian 13 Trixie amd64** ISO and GleamOS ISO (mounted read-only).
+
+---
+
+## 🚀 Build & Download
+
+### ✅ Cloud build (GitHub Actions — the official way)
+
+1. Go to **Actions → “Build PEPPIX + GLEAMOS ISO” → Run workflow** (or push to `main` touching `scripts/`, `config/`, `source/` or the workflow).
+2. Optional inputs:
+   - `peppermint_iso_url` — default: official Peppermint Debian Trixie amd64 ISO (`peppermint_debian-amd64.iso`, Nov-2026 XLibre build).
+   - `gleamos_iso_url` — default: GleamOS latest release ISO (`v1.3.0` at time of writing; pin `v1.2.8` if needed).
+3. Wait ~5–6 minutes. Download the artifact **`peppix-gleamos-1.0-amd64-iso`** (retained 14 days):
+   - `peppix-gleamos-1.0-amd64.iso` (~2.3 GiB)
+   - `SHA256SUMS.txt`
+   - `BUILD-METRICS.txt`
+4. Verify: `sha256sum -c SHA256SUMS.txt`.
+
+**What the workflow does:** installs deps → clones GleamOS repo → downloads both ISOs → mounts read-only → extracts both rootfs (auto-detecting `live/live.squashfs` vs `live/filesystem.squashfs`) → compiles 11 binaries from source → assembles overlay → rebuilds squashfs (zstd) → replaces the squashfs in the ISO tree in place → repacks bootable hybrid BIOS/UEFI ISO with xorriso → uploads artifact.
+
+### Local pipeline (optional, heavy)
+
+```bash
+git clone https://github.com/xeroninecm-dotcom/peppix-gleamos.git
+cd peppix-gleamos
+sudo -E bash scripts/build-all.sh   # binaries → overlay → squashfs → ISO
+# output: iso/peppix-gleamos-1.0-amd64.iso
+```
+
+Environment overrides: `GLEAM_ROOT`, `REPO`, `PEPPERMINT_ROOT`, `PEPPERMINT_ISO`, `ISO_MOUNT`, `OUT_ISO`, `SQUASH_COMP` (`zstd` default, `xz` fallback), `SQUASH_LEVEL`.
+
+### Install / first boot
+
+See **[`docs/INSTALL.md`](docs/INSTALL.md)** for copying to Ventoy, booting, session selection and Lite Mode usage.
+
+---
+
+## 🏗 How it’s built (architecture)
 
 ```
-├── .github/workflows/build-iso.yml   # cloud ISO build (Rule 1)
-├── config/                           # PEPPIX config overlays (systemd, autostart, skel, grub, cutefish)
-├── docs/                             # INSTALL, KNOWN-ISSUES, RECOVERY, BENCHMARKS
-├── packages/base-packages.list       # package seed/reference list
+Peppermint OS Debian 13 ISO                    GleamOS ISO
+  live/live.squashfs (or filesystem.squashfs)    live/filesystem.squashfs
+        │                                               │
+        │ unsquashfs                                    │ unsquashfs + dpkg .list extraction
+        ▼                                               ▼
+  peppermint-rootfs  ──overlay──►  rootfs  ◄──  Cutefish 25 pkgs (files)
+  (Xfce, LightDM, APT, apps)       + 11 compiled GleamOS binaries
+                                    + GleamOS wrappers / configs / wallpapers
+                                    + PEPPIX configs (systemd, autologin, Lite Mode)
+                                    + branding (/etc/os-release, /etc/issue)
+                                        │
+                                        │ mksquashfs -comp zstd
+                                        ▼
+                              build/filesystem.squashfs (2.1 GiB)
+                                        │
+        Peppermint ISO tree (copy) ─────┴──► replace squashfs in place
+        (isolinux, boot/grub/efi.img, initrd, kernel)
+                                        │
+                                        │ xorriso -as mkisofs
+                                        ▼
+        peppix-gleamos-1.0-amd64.iso (2.3 GiB, BIOS + UEFI hybrid)
+```
+
+**Why these choices?**
+
+- **Overlay instead of re-packaging Cutefish as .debs** — only two virtual ABI package names (`qt6-base-private-abi`, `qt6-declarative-private-abi`) are absent from Peppermint’s dpkg database, although Qt6 base is installed; both distros are Debian 13 / glibc 2.41, so the binaries are ABI-compatible. The overlay keeps the base system clean and preserves APT.
+- **zstd squashfs** — initrd has libzstd and Debian kernels support it; much faster to build/boot on low-end CPUs (xz fallback available).
+- **Layout auto-detection** — the remaster scripts handle both the March-2026 Peppermint layout (`live/filesystem.squashfs`, `.disk/`, `filesystem.packages`) and the Nov-2026 layout (`live/live.squashfs`, `boot/grub/efi.img`, no `.disk/`).
+
+---
+
+## 🧪 Current status
+
+| Area | Status |
+|------|--------|
+| Research reports (source inspection, comparison, dependency analysis) | ✅ Done |
+| Source tree + configs + build scripts + cloud workflow | ✅ Done |
+| GleamOS binaries compiled from source | ✅ 11/11 in CI (incl. `gleam-wallpaper-daemon` with `libmpv-dev`) |
+| Overlay (25 Cutefish pkgs + configs + 31 wallpapers) | ✅ 1,994 files · 139 MB |
+| Cloud ISO build | ✅ Run `52983966317` — 2.3 GiB, El Torito BIOS + UEFI, MBR isohybrid + GPT + APM verified structurally |
+| VM boot test + screenshots | 🟡 Pending (QEMU/KVM, ≤ 1.5 GB RAM) |
+| Runtime RAM/boot benchmarks | 🟡 Methodology ready in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md); numbers pending boot test |
+| Hardware live-USB test on Ventoy | 🟡 After user approval |
+
+### Known limitations (short list)
+
+- Cutefish packages are a **file overlay**, not registered in dpkg (`apt`/`dpkg` won’t list/upgrade them individually). Fix path: proper .debs with `Provides:`.
+- ISO built with the current official Peppermint web URL (Nov-2026 XLibre image); local research used the older March-2026 image — the scripts handle both layouts.
+- Cutefish Wayland session depends on GPU/Wayland support; Xfce session is always the fallback.
+- `packages/base-packages.list` is a seed/reference list and is not used by the overlay build.
+
+Full list → **[`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md)** · Recovery steps → **[`docs/RECOVERY.md`](docs/RECOVERY.md)**
+
+---
+
+## 🖥 `gleam` command-line toolkit
+
+Installed to `/usr/local/bin/gleam` (with fallback to GleamOS wrapper scripts):
+
+```bash
+gleam status                         # tier, Lite Mode, RAM, disk
+gleam tier                           # current hardware tier
+gleam lite on|off|toggle|status      # Lite / Max-FPS mode
+gleam bench                          # system health card (Win+B)
+gleam spotlight                      # Gleam Search (Win / Alt+Space)
+gleam key show|set|reset [combo]     # change Spotlight hotkey
+gleam webapps                        # turn any site into a dock app
+gleam wallpaper                      # 4K static & live wallpaper studio
+gleam glass                          # Liquid Glass & Dock settings
+gleam welcome                        # First-boot Welcome & starter packs
+gleam store                          # Gleam Store (Flathub & APT apps)
+gleam update [check|apply|rollback]  # OTA updates with rollback snapshots
+gleam clip                           # Clipboard History (Win+V)
+gleam shot [--full]                  # Smart Screenshot (Win+Shift+S)
+gleam boost [on|off|toggle|run cmd]  # Auto Game Boost (Win+G)
+gleam doctor [--fix]                 # self-healing audio/Wi-Fi/GPU/ZRAM doctor
+gleam gpu [status|install]           # GPU driver check & NVIDIA setup
+gleam sandbox [status|enable|disable]# Windows (.exe) app sandbox
+gleam stop [all|windows|android|macos]# reclaim RAM from idle runtimes
+gleam run <file>                     # launch Linux/Windows/Android/archive files
+gleam enable <layer>                 # setup: linux | windows | gaming | android | macos
+```
+
+---
+
+## 📁 Repository layout
+
+```
+.
+├── .github/workflows/build-iso.yml   # ☁️ cloud ISO build (GitHub Actions)
+├── config/                           # PEPPIX config overlays
+│   ├── systemd/                      #   gleam-hw-tune.service + Lite Mode tuner, sleep/power/fast-shutdown
+│   ├── grub/                         #   99-gleam-sleep.cfg
+│   ├── cutefish/                     #   services.conf, gtk-3.0 settings
+│   ├── desktop/                      #   session desktop entries
+│   └── autostart/                    #   welcome, wallpaper sync, auto-visual
+├── docs/
+│   ├── INSTALL.md                    # install + first boot + Ventoy copy + CLI
+│   ├── KNOWN-ISSUES.md               # 14+ documented limitations
+│   ├── RECOVERY.md                   # recovery, fallback sessions, bootloader repair
+│   └── BENCHMARKS.md                 # build metrics + runtime benchmark methodology
+├── packages/base-packages.list       # seed/reference package list (not used by overlay build)
 ├── scripts/
-│   ├── build-binaries.sh             # compile GleamOS native C binaries
-│   ├── prepare-overlay.sh            # assemble overlay (Cutefish + GleamOS + configs)
-│   ├── remaster-iso.sh               # squashfs + xorriso hybrid BIOS/UEFI ISO
-│   ├── build-all.sh                  # full local pipeline (not for this PC — heavy)
-│   └── gleam-cli                     # unified `gleam` CLI (installed to /usr/local/bin/gleam)
-├── source/                           # GleamOS C sources + Cutefish Wayland protocol XMLs
-└── PROJECT_STATE.md                  # canonical state + full work history
+│   ├── build-binaries.sh             # compile 11 GleamOS C binaries from source
+│   ├── prepare-overlay.sh            # assemble overlay (Cutefish + GleamOS + configs + branding)
+│   ├── remaster-iso.sh               # mkfs squashfs (zstd) + xorriso hybrid BIOS/UEFI ISO
+│   ├── build-all.sh                  # local full pipeline (heavy — cloud preferred)
+│   └── gleam-cli                     # unified `gleam` CLI → /usr/local/bin/gleam
+├── source/                           # GleamOS C sources, Makefile, LICENSE, Cutefish Wayland protocol XMLs
+└── PROJECT_STATE.md                  # 📌 canonical project state + full work history
 ```
 
-## Documentation
+---
 
-- [`docs/INSTALL.md`](docs/INSTALL.md)
-- [`docs/KNOWN-ISSUES.md`](docs/KNOWN-ISSUES.md)
-- [`docs/RECOVERY.md`](docs/RECOVERY.md)
-- [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)
+## 🤖 For coding agents — READ FIRST
 
-## Licenses / credits
+Every coding agent working on this repository **must read [`PROJECT_STATE.md`](PROJECT_STATE.md) before doing anything**, follow the rules, and **append to its Work Done log after every prompt**.
 
-- GleamOS C sources and components: MIT — see `source/LICENSE`, https://github.com/Spidermonkey1234/gleam-os
-- Cutefish desktop packages: from Cutefish OS packages as shipped in GleamOS
-- Peppermint OS base: Debian ecosystem licenses
+1. **NO local heavy builds — ever.** Only lightweight tasks on the user’s PC; heavy builds (ISO/squashfs/compiles/downloads > a few MB) go to **GitHub Actions**.
+2. **Never modify the user’s SparkyLinux installation; never format/partition any disk.**
+3. Mount ISOs read-only; never write to the `/media/mvp/Ventoy` pendrive unless explicitly asked.
+4. All project work stays under `/home/mvp/os-build/` (and `~/Desktop/PROJECT_STATE.md`).
+5. **Update `PROJECT_STATE.md` after every prompt** (work done, files changed, current state, next steps).
+6. Preserve APT, networking, audio, hardware and app compatibility.
+7. **Lite Mode default ON for ≤ 4 GB RAM**; live wallpapers, heavy transparency and compatibility layers stay off until requested.
+8. Selective integration only — never copy the complete GleamOS rootfs into Peppermint.
+9. Keep deliverables in sync with the checklist in `PROJECT_STATE.md`.
+
+---
+
+## 📚 Documentation
+
+- **[Installation & first boot](docs/INSTALL.md)**
+- **[Known issues & limitations](docs/KNOWN-ISSUES.md)**
+- **[Recovery & troubleshooting](docs/RECOVERY.md)**
+- **[Benchmarks & build metrics](docs/BENCHMARKS.md)**
+- **[Project state & history](PROJECT_STATE.md)**
+
+Research reports (in the user’s local workspace, not committed):
+`1-SOURCE-INSPECTION-REPORT.md` · `2-COMPONENT-COMPARISON.md` · `3-DEPENDENCY-COMPATIBILITY-REPORT.md`
+
+---
+
+## 🔗 Links & credits
+
+- **GleamOS** — https://github.com/Spidermonkey1234/gleam-os · MIT License (see `source/LICENSE`)
+- **Peppermint OS** — https://peppermintos.com · Debian 13 “Trixie” foundation
+- **Cutefish OS** — desktop packages as shipped in GleamOS (Wayland protocol XMLs from `cutefishos/cutefish-compositor`)
+- **Debian GNU/Linux** — base OS, kernel, packages and ecosystem licenses
+- **Tools** — `mksquashfs` (squashfs-tools), `xorriso`, `gcc`, GTK3, Wayland, libmpv
+
+*PEPPIX + GLEAMOS is an independent community remix and is not affiliated with Peppermint OS, GleamOS or Cutefish OS.*

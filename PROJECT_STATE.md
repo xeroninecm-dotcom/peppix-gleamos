@@ -176,6 +176,17 @@ Work done in response:
   - Full run log saved at `/tmp/opencode/run-52983966317.log`.
 - Deliverable 6 (bootable ISO) now **built in cloud** — pending local checksum verification + VM boot test for deliverable 8 (runtime benchmarks).
 
+### Prompt 13 — "better readme in github and branding intro features requirement etc"
+- Rewrote `README.md` (GitHub repo root, `/home/mvp/os-build/peppix-gleam/README.md`) as a full branded landing page:
+  - Centered title **⚡ PEPPIX + GLEAMOS**, tagline *"Peppermint power. GleamOS glow."*, badges (Build ISO workflow status, base Peppermint/Debian 13 Trixie, desktop Cutefish Flow + Xfce fallback, target 4 GB RAM Lite Mode default, license), live build-status line (cloud run 52983966317 built, VM boot test pending).
+  - Intro / What is PEPPIX + GLEAMOS + design principles.
+  - Features: desktop experience table, GleamOS priority 1–10 components table with CLI, 11 compiled native binaries list, Lite Mode hardware-tier table + override rules, preserved Linux functionality.
+  - Requirements: live/install (min/recommended/test target, BIOS/UEFI hybrid), cloud build, local build toolchain.
+  - Build & Download: cloud workflow steps/inputs/artifact/verify, local pipeline + env overrides, link to INSTALL.
+  - Architecture ASCII diagram + "why these choices" (overlay vs deb, zstd, layout auto-detect for both Peppermint layouts).
+  - Current status table + short known limitations, full `gleam` CLI reference, repository layout tree, "For coding agents — READ FIRST" rules (Rule 1 no local heavy builds, etc.), docs links, credits/license/disclaimer.
+- Updated `PROJECT_STATE.md`; README commit pushed to `main` (README is not in the workflow path filter, so no rebuild triggered).
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
