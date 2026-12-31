@@ -231,6 +231,7 @@ Work done in response:
   - Shared helper `config/session/gleam-session-config` → `/usr/libexec/cutefish-compat/gleam-session-config` (used by `0045-peppix-gleam`, `gleam-firstboot.sh`, `gleam session`): rewrites `/etc/lightdm/lightdm.conf` `[Seat:*]` with `autologin-user`, `autologin-user-timeout=0`, `autologin-session`, `user-session` and writes the same to `/etc/lightdm/lightdm.conf.d/50-peppix-gleam.conf` (so values override base `lightdm.conf` regardless of drop-in load order). Tested locally against a copy of the base `lightdm.conf` (cutefish → xfce switch and no-`[Seat:*]` fallback).
   - Docs updated: README.md (status, no-password/no-lock/root-default features, manual-only builds, agent rules), docs/INSTALL.md (build/build approval, session switching, no-password defaults), docs/KNOWN-ISSUES.md (issues 1, 7, 14, new 15 security note), docs/BENCHMARKS.md (cloud build metrics + 59.1 s QEMU boot measurement).
   - Validation: `bash -n` / `sh -n` clean on all touched scripts; `python3 -m py_compile scripts/cloud-boot-test.py` clean; XML parses; workflow triggers confirmed = `workflow_dispatch` only (`grep`); local `prepare-overlay.sh` re-run OK → overlay 2,007 files · 142 MB with all new files at expected paths/modes (sudoers 0440, helper 0755, firstboot symlink in `multi-user.target.wants`). Note: `visudo` and PyYAML not installed on host, so sudoers syntax was reviewed manually and YAML checked by grep.
+  - Committed `669ec8b` and pushed to `main`; `gh run list --limit 3` right after the push showed no new run (latest remains canceled `52991245857`) → manual-only workflow confirmed working.
   - **No ISO build was started** after these changes (per new rule; waits for user's go-ahead).
 
 ---
@@ -262,7 +263,7 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
-**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`, latest before Prompt 17 `cdf9913`; Prompt 17 changes pushed after this update)
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 commit `669ec8b`)
 **Workflow trigger:** **MANUAL-ONLY** (`workflow_dispatch`) since Prompt 17 — pushing commits does NOT trigger a build. **Rule 2: ask the user before starting any ISO build.**
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
