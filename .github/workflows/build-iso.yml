@@ -64,10 +64,22 @@ jobs:
           sudo mkdir -p /mnt/peppermint /mnt/gleam
           sudo mount -o loop,ro "$RUNNER_TEMP/iso/peppermint.iso" /mnt/peppermint
           sudo mount -o loop,ro "$RUNNER_TEMP/iso/gleam.iso" /mnt/gleam
+          echo "=== Peppermint ISO layout ==="
+          find /mnt/peppermint -maxdepth 3 -not -path '*/pool/*' -not -path '*/dists/*' | head -80
+          echo "=== GleamOS ISO layout ==="
+          find /mnt/gleam -maxdepth 2 | head -40
+          # Layout changed between Peppermint builds (old: live/filesystem.squashfs,
+          # new Nov-2026 build: live/live.squashfs) — locate the squashfs dynamically.
+          PEP_SQ="$(find /mnt/peppermint -maxdepth 4 -type f -name '*.squashfs' | head -1)"
+          GLEAM_SQ="$(find /mnt/gleam -maxdepth 4 -type f -name '*.squashfs' | head -1)"
+          echo "Peppermint squashfs: $PEP_SQ"
+          echo "GleamOS squashfs: $GLEAM_SQ"
+          [[ -n "$PEP_SQ" ]] || { echo "ERROR: no *.squashfs found in Peppermint ISO"; exit 1; }
+          [[ -n "$GLEAM_SQ" ]] || { echo "ERROR: no *.squashfs found in GleamOS ISO"; exit 1; }
           echo "Extracting Peppermint squashfs..."
-          sudo unsquashfs -d "$RUNNER_TEMP/peppermint-root" /mnt/peppermint/live/filesystem.squashfs > /dev/null
+          sudo unsquashfs -no-progress -d "$RUNNER_TEMP/peppermint-root" "$PEP_SQ" > /dev/null
           echo "Extracting GleamOS squashfs..."
-          sudo unsquashfs -d "$RUNNER_TEMP/gleam-root" /mnt/gleam/live/filesystem.squashfs > /dev/null
+          sudo unsquashfs -no-progress -d "$RUNNER_TEMP/gleam-root" "$GLEAM_SQ" > /dev/null
           sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/peppermint-root" "$RUNNER_TEMP/gleam-root"
 
       - name: Compile GleamOS native C binaries (from source)

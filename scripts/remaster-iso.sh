@@ -47,14 +47,34 @@ if [[ ! -d "$ISO_TREE" ]]; then
     cp -a "$ISO_MOUNT/." "$ISO_TREE/"
     chmod -R u+w "$ISO_TREE"
 fi
-rm -f "$ISO_TREE/live/filesystem.squashfs"
-cp -f "$BUILD/filesystem.squashfs" "$ISO_TREE/live/filesystem.squashfs"
-echo "  refreshing live/filesystem.packages..."
-chroot "$ROOTFS" dpkg-query -W -f='${Package}\t${Version}\n' 2>/dev/null | sort > "$ISO_TREE/live/filesystem.packages" || true
-# Branding
-printf 'PEPPIX + GLEAMOS 1.0 - Debian GNU/Linux 13 "Trixie" live amd64 (%s)\n' "$(date -u +%Y%m%d-%H:%M)" > "$ISO_TREE/.disk/info"
-echo "  regenerating sha512sum.txt (a few minutes on this CPU)..."
-( cd "$ISO_TREE" && find . -type f ! -path './sha512sum.txt' -print0 | sort -z | xargs -0 -r sha512sum > sha512sum.txt )
+# Locate the root squashfs inside the ISO tree. Layouts differ between Peppermint
+# builds: old ISO = live/filesystem.squashfs, Nov-2026 ISO = live/live.squashfs.
+SQ_REL="$(cd "$ISO_TREE" && find . -maxdepth 4 -type f -name '*.squashfs' -printf '%P\n' | sort | head -1)"
+if [[ -z "$SQ_REL" ]]; then
+    echo "ERROR: no *.squashfs found in ISO tree — ISO layout:" >&2
+    find "$ISO_TREE" -maxdepth 3 -not -path '*/pool/*' -not -path '*/dists/*' >&2
+    exit 1
+fi
+SQ_DIR="$(dirname "$SQ_REL")"
+echo "  replacing $SQ_REL (was $(du -h "$ISO_TREE/$SQ_REL" | cut -f1)) with $(du -h "$BUILD/filesystem.squashfs" | cut -f1)"
+rm -f "$ISO_TREE/$SQ_REL"
+cp -f "$BUILD/filesystem.squashfs" "$ISO_TREE/$SQ_REL"
+# live-boot metadata next to the squashfs (only if the layout uses it)
+if [[ -f "$ISO_TREE/$SQ_DIR/filesystem.packages" || -f "$ISO_TREE/$SQ_DIR/filesystem.packages-remove" ]]; then
+    echo "  refreshing $SQ_DIR/filesystem.packages..."
+    chroot "$ROOTFS" dpkg-query -W -f='${Package}\t${Version}\n' 2>/dev/null | sort > "$ISO_TREE/$SQ_DIR/filesystem.packages" || true
+fi
+if [[ -f "$ISO_TREE/$SQ_DIR/filesystem.size" ]]; then
+    stat -c %s "$BUILD/filesystem.squashfs" > "$ISO_TREE/$SQ_DIR/filesystem.size"
+fi
+# Branding (only if the layout has .disk/info)
+if [[ -d "$ISO_TREE/.disk" ]]; then
+    printf 'PEPPIX + GLEAMOS 1.0 - Debian GNU/Linux 13 "Trixie" live amd64 (%s)\n' "$(date -u +%Y%m%d-%H:%M)" > "$ISO_TREE/.disk/info"
+fi
+if [[ -f "$ISO_TREE/sha512sum.txt" ]]; then
+    echo "  regenerating sha512sum.txt (a few minutes on this CPU)..."
+    ( cd "$ISO_TREE" && find . -type f ! -path './sha512sum.txt' -print0 | sort -z | xargs -0 -r sha512sum > sha512sum.txt )
+fi
 
 echo "== [5/6] Building bootable hybrid ISO =="
 # isohybrid MBR code (432 bytes) taken from the original Peppermint ISO
