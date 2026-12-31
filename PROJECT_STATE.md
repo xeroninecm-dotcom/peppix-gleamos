@@ -200,6 +200,15 @@ Work done in response:
 - Committed `81884c2`, pushed → cloud run **52989253625** started 2026-12-31T15:18:40Z (build-iso + boot-test). Background watcher log `/tmp/opencode/peppix-run-watch3.log`.
 - Note for later: `gleam-hw-tune.sh` line 176 checks `/run/live/medium/live/filesystem.squashfs` to detect live medium; the Nov-2026 ISO is `live/live.squashfs`, so on a live session with ≤1.6 GB RAM it could create a `/swapfile` on the live USB. Candidate fix: also test `/run/live/medium/live/live.squashfs` or check `/run/live/medium` existence instead.
 
+### Prompt 16 — Boot test run 52989253625: ISO booted! Login creds wrong → fixed
+- Run **52989253625**: `build-iso` ✅ (6m42s, job 164067394153); `boot-test` ❌ after 4m57s (job 164070810674) — but **the ISO booted**:
+  - QEMU serial log: kernel + systemd booted, `live-config.service` finished, `gleam-hw-tune.service` **started and finished OK**, LightDM starting; reached login prompt in **59.1 s** (TCG).
+  - Login banner shows branding: `PEPPIX + GLEAMOS 1.0 PepOS-Live ttyS0` (from `/etc/issue`; hostname `PepOS-Live` from base).
+  - Failure: `user` / `live` → `Login incorrect`. Peppermint uses its own live user: local rootfs `/etc/live/config.conf.d/10-user-setup.conf` has `LIVE_USERNAME=peplive` (hostname `PepOS-Live`); Peppermint docs: live user `peplive` / password `peplive` (or Debian live default `live`).
+  - Boot-test artifacts downloaded to `~/os-build/peppix-gleam/boot-test-logs/` (diagnostics.txt, result.json, serial.log; 9.1 KB total).
+- Fixed `scripts/cloud-boot-test.py`: login now loops over candidates `[(peplive,live),(peplive,peplive),(peplive,""),(user,live),(user,user)]`, handles "Login incorrect" + re-prompt, records `login_credentials`, raises if none work.
+- Committed `7cbab99`, pushed → cloud run **52991245857** started 2026-12-31T15:31:58Z; watcher log `/tmp/opencode/peppix-run-watch4.log`.
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -233,7 +242,8 @@ os-build/
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
 - `52983966317` — ✅ **SUCCESS** (5m29s, 2026-12-31T14:42:59Z→14:48:27Z): built bootable 2.3 GiB hybrid ISO + artifact `peppix-gleamos-1.0-amd64-iso` (artifact ID 18338490265). Log saved at `/tmp/opencode/run-52983966317.log`.
-- `52989253625` — **IN PROGRESS** (started 2026-12-31T15:18:40Z): rebuild with serial-console boot configs + new `boot-test` job (QEMU TCG 1536 MB, live login, diagnostics, gating checks). Watcher log `/tmp/opencode/peppix-run-watch3.log`.
+- `52989253625` — ⚠️ build-iso ✅ (6m42s) but boot-test ❌ (4m57s): ISO booted to login in 59.1 s (PEPPIX+GLEAMOS branding shown, gleam-hw-tune ran OK, LightDM starting) but `user`/`live` login rejected → Peppermint live creds are `peplive` (fixed in `7cbab99`).
+- `52991245857` — **IN PROGRESS** (started 2026-12-31T15:31:58Z): rebuild + boot-test with peplive credential loop. Watcher log `/tmp/opencode/peppix-run-watch4.log`.
 
 **Local artifact:** download stopped by user at ~33% (artifacts remain on GitHub for 14 days); `dist/` empty. ISO can be re-downloaded later via browser or `gh run download <run-id> -n peppix-gleamos-1.0-amd64-iso -D dist`.
 
