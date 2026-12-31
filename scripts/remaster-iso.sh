@@ -41,7 +41,7 @@ cp -a "$OVERLAY/." "$ROOTFS/"
 chown -R root:root "$ROOTFS/etc/skel" "$ROOTFS/usr/local/bin" 2>/dev/null || true
 
 echo "== [2b/6] Slimming rootfs for a compact ISO (< 2 GB target) =="
-bash "$ROOT/slim-rootfs.sh" "$ROOTFS"
+bash "$ROOT/scripts/slim-rootfs.sh" "$ROOTFS"
 
 echo "== [3/6] Building squashfs ($SQUASH_COMP level $SQUASH_LEVEL, block $SQUASH_BLOCK) =="
 rm -f "$BUILD/filesystem.squashfs"
