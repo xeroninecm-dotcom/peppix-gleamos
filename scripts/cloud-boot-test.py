@@ -10,6 +10,7 @@ Usage: python3 scripts/cloud-boot-test.py [path/to/iso]
 """
 import json
 import os
+import re
 import sys
 import time
 
@@ -70,6 +71,14 @@ CHECKS = [
     ("skel_defaults", "cat /etc/skel/.config/cutefish/services.conf 2>&1; echo '---'; cat /etc/skel/.config/cutefish/shell.conf 2>&1"),
     ("xfce_compositor", "cat /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml 2>&1 | head -14"),
     ("cpu_governor", "cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo no-cpufreq"),
+    # Minimal-RAM: wait for the graphical desktop to settle, then measure idle RAM
+    ("desktop_ready", "for i in $(seq 1 90); do pgrep -f '[c]utefish-compositor' >/dev/null 2>&1 && { echo compositor-running; break; }; sleep 2; done; sleep 15; echo '--- uptime ---'; uptime; echo '--- graphical procs ---'; ps -eo rss=,comm=,args= | grep -Ei 'lightdm|cutefish|gleamd' | grep -v grep | head -20"),
+    ("idle_ram", "sleep 20; awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf \"idle_total_mb=%d idle_used_mb=%d idle_available_mb=%d\\n\", t/1024, (t-a)/1024, a/1024}' /proc/meminfo; free -m; echo '--- top rss ---'; ps -eo rss=,comm= --sort=-rss | head -15; echo '--- zram ---'; swapon --show 2>/dev/null | head -5; zramctl 2>/dev/null | head -3; true"),
+    ("light_services", "for u in avahi-daemon.service cups-browsed.service ModemManager.service cron.service smartmontools.service lm-sensors.service cups.service; do printf '%s=%s ' \"$u\" \"$(systemctl is-active \"$u\" 2>/dev/null || true)\"; done; echo"),
+    # Minimal-RAM: Xfce/base autostart helpers excluded from Cutefish + no leftover daemons
+    ("autostart_filter", "for f in nm-applet print-applet pulseaudio xfce4-clipman-plugin-autostart xfce4-notifyd xfce4-power-manager xfsettingsd xiccd polkit-mate-authentication-agent-1 org.gnome.SettingsDaemon.DiskUtilityNotify; do p=/etc/xdg/autostart/$f.desktop; [ -f \"$p\" ] && printf '%s=%s ' \"$f\" \"$(grep -q 'NotShowIn=.*Cutefish' \"$p\" && echo cutefish-excluded || echo NOT-excluded)\"; done; echo"),
+    ("autostart_procs", "out=$(for p in '[x]fsettingsd' '[x]fce4-power-manager' '[x]fce4-notifyd' '[x]fce4-clipman' '[n]m-applet' '[x]iccd' '[p]ulseaudio' '[p]rint-applet' '[p]olkit-mate-authentication-agent-1'; do pgrep -af \"$p\" || true; done); if [ -n \"$out\" ]; then printf '%s\\n' \"$out\"; else echo none; fi"),
+    ("idle_daemons", "out=$(for p in '[g]leam-welcome' '[g]leam-wallpaper' '[g]nome-keyring-daemon' '[g]cr-ssh-agent' '[m]pris-proxy' '[p]ipewire -c'; do pgrep -af \"$p\" || true; done); if [ -n \"$out\" ]; then printf '%s\\n' \"$out\"; else echo none; fi"),
 ]
 
 # The live user peplive should have NO password; empty-password candidates come
@@ -262,6 +271,24 @@ c["cpu_governor"] = outputs.get("cpu_governor", "unknown").strip()
 iso_b = result.get("iso_bytes")
 c["iso_under_2gb"] = bool(iso_b) and iso_b <= 2_000_000_000
 
+# Minimal-RAM checks (desktop running, idle RAM <= 500 MB, heavy background services masked)
+dr = outputs.get("desktop_ready", "")
+c["desktop_compositor_running"] = "compositor-running" in dr or "cutefish-compositor" in dr
+idle = outputs.get("idle_ram", "")
+m_idle = re.search(r"idle_used_mb=(\d+)", idle)
+c["idle_ram_used_mb"] = int(m_idle.group(1)) if m_idle else None
+c["idle_ram_under_500mb"] = bool(m_idle and int(m_idle.group(1)) <= 500)
+lsvc = outputs.get("light_services", "")
+c["light_services_masked"] = all(
+    f"{u}=inactive" in lsvc
+    for u in ("avahi-daemon.service", "cups-browsed.service", "ModemManager.service",
+              "cron.service", "smartmontools.service", "lm-sensors.service", "cups.service")
+)
+af = outputs.get("autostart_filter", "")
+c["base_autostart_excluded"] = "NOT-excluded" not in af and "cutefish-excluded" in af
+c["no_base_autostart_procs"] = outputs.get("autostart_procs", "").strip() == "none"
+c["idle_daemons_stopped"] = outputs.get("idle_daemons", "").strip() == "none"
+
 gating = [
     "booted_to_login",
     "login_ok",
@@ -278,6 +305,12 @@ gating = [
     "lockscreen_disabled",
     "glass_style_disabled",
     "xfce_compositing_off",
+    "desktop_compositor_running",
+    "idle_ram_under_500mb",
+    "light_services_masked",
+    "base_autostart_excluded",
+    "no_base_autostart_procs",
+    "idle_daemons_stopped",
 ]
 failed = [k for k in gating if not c.get(k)]
 

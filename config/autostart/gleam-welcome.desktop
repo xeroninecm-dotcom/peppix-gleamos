@@ -6,5 +6,6 @@ Icon=gleam-welcome
 Type=Application
 Categories=GTK;System;
 OnlyShowIn=Cutefish;GleamOS;
-X-GNOME-Autostart-Phase=Desktop
-X-GNOME-Autostart-Notify=true
+# Hidden by default to keep idle RAM low; launch manually with `gleam welcome`.
+Hidden=true
+X-GNOME-Autostart-enabled=false

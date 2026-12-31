@@ -67,6 +67,18 @@ Safe choices:
 - **Toggle:** `gleam lite on` / `gleam lite off` / `gleam lite status`. `off` enables the glass/Liquid Glass style and persists via `/etc/gleam/lite-mode.conf` (`LITE_MODE=off`) + `~/.config/gleam/manual-glass`; `on` restores high-performance defaults.
 - **Override marker:** `~/.config/gleam/manual-glass` (if present, the tuner will not override your transparency/shape preference).
 
+### Minimal RAM at idle (target 400–500 MB, max 500 MB)
+
+The default Cutefish Wayland session is tuned for minimal idle memory (`used = MemTotal − MemAvailable` in `/proc/meminfo`):
+- Non-essential background services are masked: Avahi, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, apt-daily/apt-daily-upgrade timers, man-db timer (all reversible with `sudo systemctl unmask <unit>`).
+- Printing is socket-activated: CUPS starts automatically when you print (no idle `cupsd`). If needed: `sudo systemctl enable --now cups.service`.
+- Xfce/X11/GNOME autostart helpers (xfsettingsd, xfce4-power-manager, xfce4-notifyd, xfce4-clipman, nm-applet, xiccd, pulseaudio, etc.) are excluded from Cutefish and still start in Xfce (`gleam session xfce`).
+- Welcome, installer, calendar-reminders and clock-alarms autostart entries are hidden (launch manually: `gleam welcome`, `gleam wallpaper`, etc.); wallpaper restore is one-shot.
+- Per-user systemd units `filter-chain`, `mpris-proxy`, `gnome-keyring-daemon`, `gcr-ssh-agent` are masked (unmask with `systemctl --user unmask <unit>`).
+- ZRAM (zstd, half of RAM, max 2 GiB, priority 100) is set up automatically for memory pressure.
+
+Trade-offs and exact re-enable commands are in `docs/KNOWN-ISSUES.md` #18. The boot test gates `idle_ram_under_500mb`; measured values will be added to `docs/BENCHMARKS.md` once the next ISO build is approved and run.
+
 ## 5. First boot / usage examples
 
 ```bash

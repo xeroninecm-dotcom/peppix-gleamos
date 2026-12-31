@@ -86,6 +86,48 @@ rm -rf "$ROOTFS"/var/cache/debconf/*-old \
        "$ROOTFS"/var/tmp/* 2>/dev/null || true
 echo "  [slim] cleaned APT lists/caches, logs and tmp"
 
+# 4b. Minimal-RAM desktop: keep Xfce/GNOME-only autostart helpers out of the
+#     Cutefish session. cutefish-session honours OnlyShowIn/NotShowIn; adding
+#     NotShowIn=Cutefish prevents duplicate X11/Xfce daemons (xfsettingsd,
+#     xfce4-power-manager, xfce4-notifyd, xfce4-clipman, nm-applet, pulseaudio,
+#     etc.) from starting under Cutefish and wasting RAM. They still start
+#     normally in the Xfce fallback session (which sets XDG_CURRENT_DESKTOP=XFCE).
+AUTOSTART="$ROOTFS/etc/xdg/autostart"
+if [[ -d "$AUTOSTART" ]]; then
+    filtered=0
+    for unit in nm-applet.desktop print-applet.desktop pulseaudio.desktop \
+        xfce4-clipman-plugin-autostart.desktop xfce4-notifyd.desktop \
+        xfce4-power-manager.desktop xfsettingsd.desktop xiccd.desktop \
+        polkit-mate-authentication-agent-1.desktop \
+        org.gnome.SettingsDaemon.DiskUtilityNotify.desktop \
+        xdg-user-dirs-kde.desktop xfce4-screensaver.desktop; do
+        f="$AUTOSTART/$unit"
+        [[ -f "$f" ]] || continue
+        if grep -q '^NotShowIn=' "$f"; then
+            if ! grep -q '^NotShowIn=.*Cutefish' "$f"; then
+                if grep -q '^NotShowIn=.*;$' "$f"; then
+                    sed -i 's/^\(NotShowIn=.*\)$/\1Cutefish;/' "$f"
+                else
+                    sed -i 's/^\(NotShowIn=.*\)$/\1;Cutefish;/' "$f"
+                fi
+                filtered=$((filtered + 1))
+            fi
+        else
+            sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNotShowIn=Cutefish;/' "$f"
+            filtered=$((filtered + 1))
+        fi
+    done
+    echo "  [slim] Cutefish autostart filter: excluded ${filtered} Xfce/X11 helper(s) from Cutefish session"
+fi
+
+# 4c. Socket-activate CUPS so cupsd does not stay resident at idle (~15-25 MB):
+#     cups.socket stays enabled and starts cupsd on demand when printing.
+for wants in "$ROOTFS"/etc/systemd/system/*.wants; do
+    [[ -d "$wants" ]] || continue
+    rm -f "$wants/cups.service" "$wants/cups.path"
+done
+echo "  [slim] printing is socket-activated (cups.socket kept, cups.service/path autostart removed)"
+
 # 5. Firmware that is useless on x86_64 PCs: Qualcomm ARM SoC firmware (qcom/)
 #    and Netronome enterprise SmartNIC firmware (netronome/). All x86 hardware
 #    (Intel/AMD GPU, Wi-Fi, Ethernet, Bluetooth, audio, cameras) stays intact.

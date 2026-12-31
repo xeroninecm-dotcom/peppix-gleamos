@@ -72,11 +72,35 @@ case "${1:-}" in
                     --method org.cutefish.Services.Appearance.setContinuousCorners "$corners" >/dev/null 2>&1 || true
             fi
         }
-        _persist_lite() { # $1 = on | off
+        _persist_lite() { # $1 = on (high-perf/no glass) | off (glass on)
             sudo mkdir -p /etc/gleam 2>/dev/null || true
             printf 'LITE_MODE=%s\n' "$1" | sudo tee /etc/gleam/lite-mode.conf >/dev/null 2>&1 || true
             if [ "$1" = "on" ]; then sudo touch /run/gleam-low-spec 2>/dev/null || true
             else sudo rm -f /run/gleam-low-spec 2>/dev/null || true; fi
+            # User-level config (Cutefish reads these on next login; gdbus above applies live)
+            mkdir -p "$HOME/.config/cutefish" "$HOME/.config/gleam" 2>/dev/null || true
+            touch "$HOME/.config/gleam/manual-glass" 2>/dev/null || true
+            local _rt=true _cc=false _dockstyle=1 _mini=0 _mag=48 _kb_conf=0
+            if [ "$1" = "off" ]; then _rt=false; _cc=true; _dockstyle=0; _mini=1; _mag=64; _kb_conf=1; fi
+            printf '[Mouse]\nnaturalScroll=false\n\n[Appearance]\nReduceTransparency=%s\nContinuousCorners=%s\n' \
+                "$_rt" "$_cc" > "$HOME/.config/cutefish/services.conf" 2>/dev/null || true
+            local _sh="$HOME/.config/cutefish/shell.conf"
+            if [ -f "$_sh" ]; then
+                sed -i -e "s/^Style=.*/Style=$_dockstyle/" \
+                       -e "s/^MagnifiedIconSize=.*/MagnifiedIconSize=$_mag/" \
+                       -e "s/^MinimizeEffect=.*/MinimizeEffect=$_mini/" "$_sh" 2>/dev/null || true
+                grep -q '^Style=' "$_sh" || sed -i "/^\[Dock\]/a Style=$_dockstyle" "$_sh" 2>/dev/null || true
+                grep -q '^MagnifiedIconSize=' "$_sh" || sed -i "/^\[Dock\]/a MagnifiedIconSize=$_mag" "$_sh" 2>/dev/null || true
+                grep -q '^MinimizeEffect=' "$_sh" || sed -i "/^\[Dock\]/a MinimizeEffect=$_mini" "$_sh" 2>/dev/null || true
+            else
+                printf '[Dock]\nDirection=1\nEdgeMargins=8\nIconSize=48\nMagnifiedIconSize=%s\nMinimizeEffect=%s\nMinimizedArea=true\nStyle=%s\nVisibility=0\n' \
+                    "$_mag" "$_mini" "$_dockstyle" > "$_sh" 2>/dev/null || true
+            fi
+            if [ "$_kb_conf" = "1" ] && command -v gsettings >/dev/null 2>&1; then
+                gsettings set org.gnome.desktop.interface enable-animations true 2>/dev/null || true
+            elif command -v gsettings >/dev/null 2>&1; then
+                gsettings set org.gnome.desktop.interface enable-animations false 2>/dev/null || true
+            fi
         }
         case "${1:-status}" in
             on)

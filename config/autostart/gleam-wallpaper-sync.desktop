@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=Gleam Wallpaper Sync
-Comment=Auto Light/Dark wallpaper synchronization
-Exec=gleam-wallpaper --auto-sync
+Name=Gleam Wallpaper Restore
+Comment=Apply the saved static wallpaper once at login (no persistent daemon = lower idle RAM)
+Exec=/usr/bin/gleam-wallpaper apply
 Icon=gleam-wallpaper
 Type=Application
 Categories=GTK;Settings;
 OnlyShowIn=Cutefish;GleamOS;
-Hidden=true
+X-GNOME-Autostart-enabled=true

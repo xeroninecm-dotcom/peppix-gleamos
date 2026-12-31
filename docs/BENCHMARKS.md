@@ -1,6 +1,10 @@
 # BENCHMARKS — RAM & BOOT
 
-Status: 2026-12-31 — cloud ISO built (run `52983966317`, 2.42 GB / 2.25 GiB) and QEMU boot test reached the branded login prompt in **59.1 s** (TCG, 1536 MB, run `52989253625`). Full post-login RAM benchmarks are **pending the next approved build**, which will also validate the Prompt 17 no-password/no-lock policy and the Prompt 18 slimming + high-performance/no-glass changes (target ISO < 2 GB; builds are manual-only).
+Status: 2026-12-31 — cloud ISO built (run `52983966317`, 2.42 GB / 2.25 GiB) and QEMU boot test reached the branded login prompt in **59.1 s** (TCG, 1536 MB, run `52989253625`). Full post-login RAM benchmarks are **pending the next approved build**, which will validate the Prompt 17 no-password/no-lock policy, the Prompt 18 slimming + high-performance/no-glass changes (target ISO < 2 GB) and the Prompt 19 minimal-RAM tuning (**target idle RAM 400–500 MB, hard gate ≤ 500 MB**; builds are manual-only).
+
+### Prompt 19 idle-RAM target (pending next approved build)
+
+Idle RAM is measured as `MemTotal − MemAvailable` from `/proc/meminfo` in the booted Cutefish Wayland session, after the compositor is confirmed running and ~35 s of settle time; the cloud boot test gates `idle_ram_under_500mb` and reports `idle_total_mb`, `idle_used_mb`, `idle_available_mb`, `free -m`, top-RSS processes, `swapon --show` and `zramctl`. In QEMU (1536 MB, TCG) the guest's baseline includes the kernel and initramfs, so the figure is comparable to a 1.5–2 GB VM/host machine. The gate is expected to be validated on the next approved build; optimizations are listed in `README.md` ("Minimal-RAM tuning") and trade-offs in `docs/KNOWN-ISSUES.md` #18.
 
 ### Prompt 18 ISO-size targets (pending next approved build)
 
@@ -46,9 +50,12 @@ Deliverable numbers to record:
 
 | Metric | How to measure | Target / expectation |
 |--------|----------------|----------------------|
-| Idle RAM (Xfce session) | `free -m` after 2 min idle | ~400–700 MB |
-| Idle RAM (Cutefish session, Lite Mode) | `free -m` after 2 min idle | ~600–900 MB |
-| Idle RAM (Cutefish session, full) | `free -m` | ~900 MB–1.4 GB |
+| Idle RAM (Xfce session) | `free -m` / `/proc/meminfo` after 2 min idle | ≤ 500 MB (target 400–500 MB) |
+| Idle RAM (Cutefish session, default no-glass/Lite Mode) | `/proc/meminfo` `MemTotal − MemAvailable` after compositor running + 35 s settle | **400–500 MB (hard gate ≤ 500 MB)** |
+| Idle RAM (Cutefish session, glass on `gleam lite off`) | `/proc/meminfo` | opt-in only; expected higher |
+| ZRAM | `zramctl`, `swapon --show` | `/dev/zram0` zstd, half of RAM (max 2 GiB), priority 100 |
+| Masked units inactive | `systemctl is-active` | avahi-daemon, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, cups.service = `inactive` |
+| Autostart helpers in Cutefish | `pgrep -af` | none of xfsettingsd, xfce4-power-manager, xfce4-notifyd, xfce4-clipman, nm-applet, xiccd, pulseaudio, print-applet, polkit-mate; no gleam-welcome/wallpaper sync/gcr/keyring/mpris-proxy/pipewire filter-chain |
 | `gleamd` RSS | `ps -o rss= -C gleamd` | ~1.5 MB |
 | Tier detected | `cat /run/gleam-tier` | `vm-fast` in VM, `legacy-gpu` on ≤4 GB host |
 | Lite Mode state | `gleam lite status` | `ON` on ≤4 GB |
@@ -72,4 +79,4 @@ zramctl 2>/dev/null || true
 | Date | Image (sha256 short) | Session / Tier | Idle RAM | Boot to greeter | Boot to desktop | Notes |
 |------|----------------------|----------------|----------|-----------------|-----------------|-------|
 | 2026-12-31 | run `52989253625` | login prompt (VM, TCG) | pending | 59.1 s | pending | booted to branded login; login creds wrong (`peplive` fixed); no post-login diagnostics |
-| — | next approved build | Cutefish Lite (VM) | pending | pending | pending | waits for user approval (Rule 2) |
+| — | next approved build | Cutefish Lite (VM) | pending (gate ≤ 500 MB) | pending | pending | validates Prompts 17+18+19; waits for user approval (Rule 2) |

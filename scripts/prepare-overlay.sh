@@ -96,9 +96,8 @@ install -Dm0644 "$CONFIG/cutefish/shell.conf"               "$OVERLAY/etc/skel/.
 install -Dm0644 "$CONFIG/cutefish/gtk-3.0-settings.ini"     "$OVERLAY/etc/skel/.config/gtk-3.0/settings.ini"
 # High-performance / no-glass defaults: Xfce compositor OFF (no shadows/transparency/blur)
 install -Dm0644 "$CONFIG/performance/xfwm4.xml"             "$OVERLAY/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
-install -Dm0644 "$CONFIG/autostart/gleam-welcome.desktop"   "$OVERLAY/etc/xdg/autostart/gleam-welcome.desktop"
-install -Dm0644 "$CONFIG/autostart/gleam-wallpaper-sync.desktop" "$OVERLAY/etc/xdg/autostart/gleam-wallpaper-sync.desktop"
-install -Dm0644 "$CONFIG/autostart/gleam-auto-visual.desktop"    "$OVERLAY/etc/xdg/autostart/gleam-auto-visual.desktop"
+# NOTE: our minimal-RAM autostart overrides are installed in step [6b/7] AFTER the
+# GleamOS autostart files are copied from the GleamOS root, so they actually win.
 
 echo "== [4b/7] Layering no-password / no-lockscreen / passwordless-sudo defaults =="
 install -Dm0440 "$CONFIG/security/99-peppix-gleam.sudoers" "$OVERLAY/etc/sudoers.d/99-peppix-gleam"
@@ -120,6 +119,19 @@ install -Dm0644 "$CONFIG/systemd/gleam-firstboot.service" "$OVERLAY/etc/systemd/
 mkdir -p "$OVERLAY/etc/systemd/system/multi-user.target.wants"
 ln -sf /etc/systemd/system/gleam-firstboot.service "$OVERLAY/etc/systemd/system/multi-user.target.wants/gleam-firstboot.service"
 
+echo "== [4c/7] Minimal-RAM defaults (mask non-essential background services) =="
+# Masks are symlinks to /dev/null in /etc/systemd/system. Hardware support stays
+# in the kernel; re-enable any service with `sudo systemctl unmask <unit>`.
+# NetworkManager/WPA/audio/printing sockets/udisks2/upower remain active.
+for unit in \
+    avahi-daemon.service avahi-daemon.socket \
+    cups-browsed.service \
+    ModemManager.service \
+    cron.service smartmontools.service lm-sensors.service \
+    apt-daily.timer apt-daily-upgrade.timer man-db.timer; do
+    ln -sf /dev/null "$OVERLAY/etc/systemd/system/$unit"
+done
+
 echo "== [5/7] Copying GleamOS assets (wallpapers, thumbs, cutefish configs, fonts) =="
 mkdir -p "$OVERLAY/usr/share/backgrounds"
 [[ -d "$GLEAM_ROOT/usr/share/backgrounds/cutefishos" ]] && cp -a "$GLEAM_ROOT/usr/share/backgrounds/cutefishos" "$OVERLAY/usr/share/backgrounds/"
@@ -136,7 +148,6 @@ for f in "$GLEAM_ROOT"/usr/share/wayland-sessions/*.desktop; do
     [[ -f "$f" ]] || continue
     install -Dm0644 "$f" "$OVERLAY/usr/share/wayland-sessions/$(basename "$f")"
 done
-
 echo "== [6/7] Copying GleamOS system tuning files =="
 for f in \
     etc/udev/rules.d/60-cutefish-io-scheduler.rules \
@@ -172,6 +183,32 @@ for d in usr/lib/systemd/user usr/lib/systemd/system etc/systemd/user etc/system
         mkdir -p "$OVERLAY/$(dirname "$rel")"
         cp -a "$GLEAM_ROOT/$rel" "$OVERLAY/$rel" 2>/dev/null || true
     done
+done
+
+echo "== [6b/7] Minimal-RAM autostart + module-load overrides (after GleamOS copies) =="
+# PEPPIX autostart overrides: welcome hidden (0 MB idle; launch via `gleam welcome`),
+# wallpaper restore is a one-shot `apply` instead of a persistent sync daemon.
+install -Dm0644 "$CONFIG/autostart/gleam-welcome.desktop"        "$OVERLAY/etc/xdg/autostart/gleam-welcome.desktop"
+install -Dm0644 "$CONFIG/autostart/gleam-wallpaper-sync.desktop" "$OVERLAY/etc/xdg/autostart/gleam-wallpaper-sync.desktop"
+install -Dm0644 "$CONFIG/autostart/gleam-auto-visual.desktop"    "$OVERLAY/etc/xdg/autostart/gleam-auto-visual.desktop"
+# Hide non-essential Cutefish autostart helpers (still launchable manually)
+for a in cutefish-calendar-reminders.desktop cutefish-clock-alarms.desktop cutefish-installer.desktop; do
+    f="$OVERLAY/etc/xdg/autostart/$a"
+    [[ -f "$f" ]] || continue
+    sed -i '/^Hidden=/d;/^X-GNOME-Autostart-enabled=/d' "$f"
+    printf '\nHidden=true\nX-GNOME-Autostart-enabled=false\n' >> "$f"
+done
+# Fix GleamOS's malformed /etc/modules-load.d/cutefish-compat.conf
+install -Dm0644 "$CONFIG/systemd/cutefish-compat-modules.conf" "$OVERLAY/etc/modules-load.d/cutefish-compat.conf"
+# Per-user systemd masks (symlink to /dev/null):
+#   filter-chain     — stock PipeWire filter-chain is unused (no filters configured)
+#   mpris-proxy      — Bluetooth media-key bridge (not needed for desktop use)
+#   gnome-keyring / gcr-ssh-agent — secret/SSH agent daemons (not needed at idle)
+mkdir -p "$OVERLAY/etc/systemd/user"
+for u in filter-chain.service mpris-proxy.service \
+         gnome-keyring-daemon.service gnome-keyring-daemon.socket \
+         gcr-ssh-agent.service gcr-ssh-agent.socket; do
+    ln -sf /dev/null "$OVERLAY/etc/systemd/user/$u"
 done
 
 echo "== [7/7] Branding =="

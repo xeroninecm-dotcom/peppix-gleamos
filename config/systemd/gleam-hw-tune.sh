@@ -9,6 +9,9 @@ if [[ "${1:-}" == "--resume" ]]; then
     RESUME_MODE=1
 fi
 
+# Total RAM in KiB (used by ZRAM sizing and hardware tiering below)
+MEM_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 4000000)
+
 # 1. Linux MGLRU — responsiveness under RAM pressure
 if [[ -w /sys/kernel/mm/lru_gen/enabled ]]; then
     echo 7 > /sys/kernel/mm/lru_gen/enabled 2>/dev/null || true
@@ -40,6 +43,23 @@ for gov_file in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
         echo ondemand > "$gov_file" 2>/dev/null || true
     fi
 done
+
+# 3b. ZRAM compressed swap (minimal RAM footprint under pressure; first disk priority)
+#     half of RAM, capped at 2 GiB; zstd compression when available.
+if [[ ! -e /sys/block/zram0/disksize ]] && command -v modprobe >/dev/null 2>&1; then
+    modprobe zram 2>/dev/null || true
+fi
+if [[ -e /sys/block/zram0/disksize ]] && ! swapon --show=NAME --noheadings 2>/dev/null | grep -qw /dev/zram0; then
+    _zsize=$(( MEM_KB * 1024 / 2 ))
+    (( _zsize > 2147483648 )) && _zsize=2147483648
+    if grep -qw zstd /sys/block/zram0/comp_algorithm 2>/dev/null; then
+        echo zstd > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+    fi
+    if [[ "$(cat /sys/block/zram0/disksize 2>/dev/null || echo 0)" == "0" ]]; then
+        echo "$_zsize" > /sys/block/zram0/disksize 2>/dev/null || true
+    fi
+    mkswap /dev/zram0 >/dev/null 2>&1 && swapon -p 100 /dev/zram0 2>/dev/null || true
+fi
 
 # 4. Laptop power tuning (safe — never force USB/Wi-Fi autosuspend)
 if ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
@@ -85,8 +105,7 @@ if grep -qi 'Subsystem Id: 0x10431f8e' /proc/asound/card*/codec* 2>/dev/null; th
     fi
 fi
 
-# 8. Hardware tier classification
-MEM_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 4000000)
+# 8. Hardware tier classification (MEM_KB computed at the top of this script)
 LEGACY_GPU=0
 MODERN_GPU=0
 IS_VM=0
@@ -188,12 +207,23 @@ if [[ "$LOW_SPEC" == "1" ]]; then
             [ ! -f "$1/.config/gleam/manual-glass" ] || exit 0
             mkdir -p "$1/.config/cutefish"
             printf "[Mouse]\nnaturalScroll=false\n\n[Appearance]\nReduceTransparency=true\nContinuousCorners=false\n" > "$1/.config/cutefish/services.conf"
+            mkdir -p "$1/.config/gtk-3.0" "$1/.config/cutefish"
             if [ -f "$1/.config/gtk-3.0/settings.ini" ]; then
-                sed -i "s/^gtk-enable-animations=.*/gtk-enable-animations=false/" "$1/.config/gtk-3.0/settings.ini"
+                if grep -q "^gtk-enable-animations=" "$1/.config/gtk-3.0/settings.ini"; then
+                    sed -i "s/^gtk-enable-animations=.*/gtk-enable-animations=false/" "$1/.config/gtk-3.0/settings.ini"
+                else
+                    printf "[Settings]\ngtk-enable-animations=false\n" >> "$1/.config/gtk-3.0/settings.ini"
+                fi
+            else
+                printf "[Settings]\ngtk-enable-animations=false\n" > "$1/.config/gtk-3.0/settings.ini"
             fi
-            if [ ! -f "$1/.config/cutefish/shell.conf" ]; then
-                mkdir -p "$1/.config/cutefish"
-                printf "[Dock]\nDirection=1\nEdgeMargins=8\nIconSize=48\nMagnifiedIconSize=48\nMinimizeEffect=0\nMinimizedArea=true\nStyle=1\nVisibility=0\n" > "$1/.config/cutefish/shell.conf"
+            _sh="$1/.config/cutefish/shell.conf"
+            if [ ! -f "$_sh" ]; then
+                printf "[Dock]\nDirection=1\nEdgeMargins=8\nIconSize=48\nMagnifiedIconSize=48\nMinimizeEffect=0\nMinimizedArea=true\nStyle=1\nVisibility=0\n" > "$_sh"
+            else
+                if grep -q "^Style=" "$_sh"; then sed -i "s/^Style=.*/Style=1/" "$_sh"; else printf "\nStyle=1\n" >> "$_sh"; fi
+                if grep -q "^MagnifiedIconSize=" "$_sh"; then sed -i "s/^MagnifiedIconSize=.*/MagnifiedIconSize=48/" "$_sh"; else printf "MagnifiedIconSize=48\n" >> "$_sh"; fi
+                if grep -q "^MinimizeEffect=" "$_sh"; then sed -i "s/^MinimizeEffect=.*/MinimizeEffect=0/" "$_sh"; else printf "MinimizeEffect=0\n" >> "$_sh"; fi
             fi
         ' bash "$uhome" || true
     done

@@ -2,7 +2,7 @@
 
 > **READ THIS FILE FIRST.** Every coding agent working on this project must read this file before doing anything, follow the rules below, and update the "Work Done" section after every prompt/task.
 
-**Last updated:** 2026-12-31 (Prompt 18: ISO size reduction < 2 GB + fully high-performance OS + no glass style)
+**Last updated:** 2026-12-31 (Prompt 19: minimal idle RAM consumption — target 400–500 MB, hard max 500 MB)
 
 ---
 
@@ -18,8 +18,9 @@
 8. **Fully high-performance OS + no glass style (Prompt 18)** — **Lite Mode ON by default on every machine/tier** (not just ≤ 4 GB): no glass/blur/transparency, flat non-floating dock, no icon magnification, no minimize animation, GTK animations off, Xfce compositing off, live wallpapers paused, performance CPU governor on AC/desktop; optional compatibility layers stay off until requested. Glass can be re-enabled only by explicit user opt-in (`gleam lite off`).
 9. **No password, no lock screen, passwordless sudo, root by default** — the OS must not ask for a password at login/boot, must have no lock screen, and must give passwordless `sudo` + enabled `root` by default (live and installed systems).
 10. **Keep the ISO compact — target under 2 GB** (`scripts/slim-rootfs.sh` + zstd level 19 + 1 MiB blocks). Do not re-add duplicate icon themes, non-English locales, docs/man, APT caches or non-x86 firmware.
-11. Do not copy the complete GleamOS root filesystem into the Peppermint base — selectively integrate compatible components and build Debian packages where possible.
-12. Keep deliverables in sync with the checklist in section 7.
+11. **Keep idle RAM minimal — target 400–500 MB, hard max 500 MB (Prompt 19)** — keep non-essential services/timers masked, CUPS socket-activated, Xfce/X11 autostart helpers excluded from the Cutefish session, welcome/installer/reminder/alarm autostart hidden, wallpaper restore one-shot (no persistent wallpaper/keyring/MPRIS/filter-chain daemons), and ZRAM configured; `idle_ram_used_mb ≤ 500` is a gating boot-test check. Do not re-add background daemons; trade-offs must stay documented in `docs/KNOWN-ISSUES.md` #18.
+12. Do not copy the complete GleamOS root filesystem into the Peppermint base — selectively integrate compatible components and build Debian packages where possible.
+13. Keep deliverables in sync with the checklist in section 7.
 
 ---
 
@@ -31,6 +32,7 @@
 - **Target hardware:** user's PC with **4 GB RAM** class (actual build machine: Intel Celeron N3060, 3.7 GB RAM).
 - **System defaults (Prompt 17):** no password required anywhere, no lock screen, autologin into Cutefish Wayland, passwordless `sudo`, `root` enabled by default (empty password, `/bin/bash`); dual session switchable via `gleam session xfce|cutefish`.
 - **Performance & size targets (Prompt 18):** ISO **< 2 GB** (slimmed rootfs + zstd-19/1 MiB squashfs); **no glass style** (flat Cutefish surfaces/dock, no blur/transparency, animations off, Xfce compositor off); **Lite Mode ON on every tier**, persistent opt-out via `gleam lite off`; performance governor on AC/desktop.
+- **Minimal idle RAM target (Prompt 19):** **400–500 MB idle max** (`MemTotal − MemAvailable` in Cutefish Wayland after desktop settles; gating check `idle_ram_under_500mb`), without breaking desktop, networking, audio, printing, hardware support or recoverability.
 - **Priority GleamOS components (1–10):**
   1. Cutefish desktop integration
   2. Gleam Dock and desktop appearance
@@ -267,6 +269,21 @@ Work done in response:
 - Committed `79d73c6` and pushed to `main`; `gh run list` right after the push showed no new run (latest remains canceled `52991245857`) → manual-only workflow respected.
   - **No ISO build was started** (Rule 2; waits for user's approval).
 
+### Prompt 19 — "optimize for minimal ram consumption 400-500 mb on idle max"
+- **System services masked** (`scripts/prepare-overlay.sh` step `[4c/7]`, `/etc/systemd/system/<unit>` → `/dev/null`): `avahi-daemon.service`, `avahi-daemon.socket`, `cups-browsed.service`, `ModemManager.service`, `cron.service`, `smartmontools.service`, `lm-sensors.service`, `apt-daily.timer`, `apt-daily-upgrade.timer`, `man-db.timer`. All reversible via `systemctl unmask`.
+- **Per-user units masked** (`prepare-overlay.sh` step `[6b/7]`, `/etc/systemd/user/<unit>` → `/dev/null`): `filter-chain.service`, `mpris-proxy.service`, `gnome-keyring-daemon.{service,socket}`, `gcr-ssh-agent.{service,socket}`.
+- **Printing kept working via socket activation** (`scripts/slim-rootfs.sh` 4c): removes `cups.service`/`cups.path` from `*.wants`; `cups.socket` stays enabled and starts CUPS on demand.
+- **Xfce/X11/GNOME autostart excluded from Cutefish** (`slim-rootfs.sh` 4b): appends `NotShowIn=Cutefish;` to existing entries among `nm-applet`, `print-applet`, `pulseaudio`, `xfce4-clipman-plugin-autostart`, `xfce4-notifyd`, `xfce4-power-manager`, `xfsettingsd`, `xiccd`, `polkit-mate-authentication-agent-1`, `org.gnome.SettingsDaemon.DiskUtilityNotify`, `xdg-user-dirs-kde`, `xfce4-screensaver`; they still run in the Xfce session (`XDG_CURRENT_DESKTOP=XFCE`).
+- **GleamOS/Cutefish autostart trimmed:** `config/autostart/gleam-welcome.desktop` now `Hidden=true` + `X-GNOME-Autostart-enabled=false` (launch via `gleam welcome`); `gleam-wallpaper-sync.desktop` now one-shot `Exec=/usr/bin/gleam-wallpaper apply` (replaces persistent `sync-daemon`); `cutefish-calendar-reminders`, `cutefish-clock-alarms`, `cutefish-installer` hidden in `prepare-overlay.sh` step `[6b/7]` after GleamOS copies (also re-installs welcome/wallpaper/auto-visual overrides there so they win). `gleam-auto-visual.desktop` stays hidden.
+- **ZRAM fixed + enabled** (`config/systemd/gleam-hw-tune.sh`): `MEM_KB` now computed at top (fixes `set -u` abort when zram section referenced it early); `modprobe zram` fallback; selects `zstd` if available; `/dev/zram0` = half RAM capped 2 GiB, `swapon -p 100`; guarded.
+- **Fixed modules-load bug**: new `config/systemd/cutefish-compat-modules.conf` → `/etc/modules-load.d/cutefish-compat.conf` (`fuse`, `zram`), replacing GleamOS's malformed un-commented `binder_linux is loaded on-demand…` line that failed `systemd-modules-load.service`.
+- **`gleam lite` user-config polish** (`scripts/gleam-cli`): `_persist_lite` now rewrites user `cutefish/services.conf` + `shell.conf` (flat/no-glass on, glass/dock options off), writes `~/.config/gleam/manual-glass` marker, toggles gsettings animations.
+- **`gleam-hw-tune.sh` GTK/shell defaults hardened**: creates missing dirs/settings; forces `gtk-enable-animations=false` even if key absent; enforces flat dock (`Style=1`, `MagnifiedIconSize=48`, `MinimizeEffect=0`) in existing `shell.conf` too.
+- **Boot test gates added** (`scripts/cloud-boot-test.py`): new checks `desktop_ready` (wait up to 180 s for `cutefish-compositor`, +15 s settle, uptime + graphical procs), `idle_ram` (+20 s; `/proc/meminfo` `idle_total_mb`/`idle_used_mb`/`idle_available_mb`, `free -m`, top RSS, `swapon`/`zramctl`), `light_services` (7 units), `autostart_filter`, `autostart_procs`, `idle_daemons`; new gates `desktop_compositor_running`, `idle_ram_under_500mb` (`idle_used_mb ≤ 500`), `light_services_masked` (avahi-daemon, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, cups.service = inactive), `base_autostart_excluded`, `no_base_autostart_procs`, `idle_daemons_stopped`.
+- **Docs updated:** `README.md` (minimal-RAM feature/section, target badge, workflow description, checklist, layout, agent rules), `docs/INSTALL.md` (minimal-RAM section), `docs/KNOWN-ISSUES.md` (#18 full trade-off/re-enable list), `docs/BENCHMARKS.md` (Prompt 19 idle-RAM methodology + gate + targets), this file.
+- Validation: `bash -n` on scripts, `py_compile` on boot test, XML parse OK; synthetic `slim-rootfs.sh` test (autostart `NotShowIn` add/append, CUPS wants removed, cups.socket kept, firmware/docs handling); local `prepare-overlay.sh` re-run OK (masks, modules-load, user masks, hidden/one-shot autostart verified).
+- **No ISO build was started** (Rule 2; waits for user's approval). Actual idle RAM still to be measured in the next approved cloud boot test.
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -308,8 +325,8 @@ os-build/
 
 **Build status:**
 - ✅ `build-binaries.sh` — succeeded locally (11 binaries; 10 compiled + 1 prebuilt fallback locally) and in cloud (all 11 compiled from source incl. `gleam-wallpaper-daemon` with `libmpv-dev`).
-- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB; 2,007 files after Prompt 17; **2,009 files · 142 MB after Prompt 18**) and in cloud (1,994 files, 139 MB for the old run).
-- ✅ `slim-rootfs.sh` (Prompt 18) — tested on a synthetic rootfs (Tela dedupe symlinks, locale keep/remove, docs/man/apt clean, qcom+netronome removed, i915 kept, pocketsphinx removed); not yet run in cloud. Expected squashfs ~1.5–1.8 GB → ISO target **< 2 GB**.
+- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB; 2,007 files after Prompt 17; 2,009 files · 142 MB after Prompt 18; re-run OK after Prompt 19 with service/user masks, modules-load fix and autostart overrides verified) and in cloud (1,994 files, 139 MB for the old run).
+- ✅ `slim-rootfs.sh` (Prompt 18 + 19) — tested on a synthetic rootfs (Tela dedupe symlinks, locale keep/remove, docs/man/apt clean, qcom+netronome removed, i915 kept, pocketsphinx removed; Prompt 19: `NotShowIn=Cutefish;` added/appended to base autostart entries, `cups.service`/`cups.path` wants removed, `cups.socket` kept); not yet run in cloud. Expected squashfs ~1.5–1.8 GB → ISO target **< 2 GB**. Prompt 19 idle-RAM gate `idle_ram_under_500mb` not yet measured in cloud.
 - ✅ `remaster-iso.sh` — succeeded in GitHub Actions run 52983966317: squashfs 2,230,276,096 B (zstd), ISO 2,420,817,920 B, BIOS+UEFI El Torito, MBR isohybrid+GPT+APM verified.
 - 🟡 ISO artifact — no local ISO (download canceled); latest built ISO artifacts (runs 52983966317 / 52989253625) pre-date the new no-password/no-lock policy. Next build (only after user approval) will include them and the full cloud boot test.
 - Docs present: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
@@ -362,6 +379,7 @@ os-build/
 - **Local rootfs oddity:** several files in `~/os-build/peppermint-root` (e.g. `/usr/bin/live-config`, `/etc/sudoers`, Xfce XML defaults, locker binaries) are 0 bytes / appear truncated from the earlier local extraction, so static assumptions should be checked against the cloud-fresh rootfs; overlay/scripts do not depend on local file content.
 - `gleam-hw-tune.sh` live-medium check fixed to `! -d /run/live/medium` (Prompt 17).
 - `gleam session xfce|cutefish` added so the Xfce fallback remains reachable despite autologin (writes `/etc/lightdm/lightdm.conf.d/60-peppix-gleam-session.conf` and restarts LightDM).
+- **Prompt 19 policy (minimal idle RAM 400–500 MB, max 500 MB):** masked system units (avahi-daemon/socket, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, apt-daily + apt-daily-upgrade + man-db timers), masked user units (filter-chain, mpris-proxy, gnome-keyring-daemon, gcr-ssh-agent), CUPS socket-activated, Xfce/X11 autostart excluded from Cutefish via `NotShowIn=Cutefish;`, welcome/installer/reminder/alarm autostart hidden, wallpaper restore one-shot, fixed modules-load (`fuse`+`zram`), ZRAM zstd half-RAM (max 2 GiB, prio 100). Trade-offs/re-enable commands in `docs/KNOWN-ISSUES.md` #18. Boot test waits for Cutefish compositor and gates `idle_ram_under_500mb` + daemon/autostart checks. Actual idle RAM not yet measured (next approved build).
 - **Prompt 18 policy (ISO < 2 GB · high performance · no glass):** `slim-rootfs.sh` strips duplicate Tela-circle icon variants (symlink), non-English locales, docs/man/help, APT lists/caches, non-x86 `qcom`/`netronome` firmware and pocketsphinx model; zstd-19 + 1M blocks. No-glass/high-perf defaults are static overlay configs (`config/cutefish/{services.conf,shell.conf,gtk-3.0-settings.ini}`, `config/performance/xfwm4.xml`) + `gleam-hw-tune.sh` (Lite Mode ON every tier, performance governor on AC/desktop) + `gleam lite` persistence (`/etc/gleam/lite-mode.conf`). Not yet verified in a VM (no build without approval). Trade-offs documented in `docs/KNOWN-ISSUES.md` #16–17; English-only UI after slimming.
 
 ---
@@ -369,7 +387,7 @@ os-build/
 ## 6. NEXT STEPS (SUGGESTED ORDER)
 
 1. **Ask the user whether to start a new ISO build** (Rule 2). Only after explicit approval: `gh workflow run build-iso.yml` (workflow is manual-only; do NOT push to trigger). Watch the run (~15–25 min due to zstd-19); fix any failures locally with lightweight checks and push (pushes do not rebuild).
-2. After the approved build + boot test pass: check `BUILD-METRICS.txt` (`iso_bytes`, `iso_under_2gb`; target < 2 GB) and download `boot-test-logs`; verify gating checks: empty-password live login, `sudo -n` OK, root shadow EMPTY, PAM nullok, LightDM autologin → `cutefish-wayland`, lockers removed/no-op and none running, tier `vm-fast`, Lite Mode ON, `glass_style_disabled`, `xfce_compositing_off`; check `iso_under_2gb` and `cpu_governor`. Fill `docs/BENCHMARKS.md` results table from `boot-test-logs`. If ISO is still > 2 GB, consider next slimming step (e.g. remove additional non-x86 firmware dirs, strip unused icon themes) or `SQUASH_COMP=xz`.
+2. After the approved build + boot test pass: check `BUILD-METRICS.txt` (`iso_bytes`, `iso_under_2gb`; target < 2 GB) and download `boot-test-logs`; verify gating checks: empty-password live login, `sudo -n` OK, root shadow EMPTY, PAM nullok, LightDM autologin → `cutefish-wayland`, lockers removed/no-op and none running, tier `vm-fast`, Lite Mode ON, `glass_style_disabled`, `xfce_compositing_off`, `desktop_compositor_running`, `idle_ram_under_500mb` (review `idle_used_mb`, `free -m`, top RSS, `zramctl`), `light_services_masked`, `base_autostart_excluded`, `no_base_autostart_procs`, `idle_daemons_stopped`; check `iso_under_2gb` and `cpu_governor`. Fill `docs/BENCHMARKS.md` results table from `boot-test-logs`. If idle RAM > 500 MB, inspect top-RSS entries and mask/trim the largest non-essential consumer (without breaking desktop/audio/networking). If ISO is still > 2 GB, consider next slimming step (e.g. remove additional non-x86 firmware dirs, strip unused icon themes) or `SQUASH_COMP=xz`.
 3. Optionally test Xfce fallback with `gleam session xfce` in the VM / on hardware.
 4. Copy tested ISO to Ventoy pendrive (`/media/mvp/Ventoy`) only after user approval; test live boot on hardware.
 5. Validate `base-packages.list` against Debian Trixie repos (fix duplicates/placeholder names).
@@ -395,6 +413,12 @@ bash ~/os-build/peppix-gleam/scripts/prepare-overlay.sh
 
 # Test rootfs slimming (lightweight, safe on a temp dir copy only)
 bash ~/os-build/peppix-gleam/scripts/slim-rootfs.sh /tmp/opencode/test-rootfs
+
+# Minimal-RAM diagnostics / reversals
+zramctl; swapon --show; free -m
+systemctl is-active avahi-daemon cups-browsed ModemManager cron smartmontools lm-sensors cups.service
+systemctl unmask avahi-daemon.service avahi-daemon.socket   # restore mDNS/.local discovery
+systemctl enable --now cups.service                          # if socket-activated printing misbehaves
 
 # Trigger cloud build — ONLY AFTER ASKING THE USER (Rule 2; manual-only workflow)
 # gh workflow run build-iso.yml
