@@ -76,6 +76,23 @@ if [[ -f "$ISO_TREE/sha512sum.txt" ]]; then
     ( cd "$ISO_TREE" && find . -type f ! -path './sha512sum.txt' -print0 | sort -z | xargs -0 -r sha512sum > sha512sum.txt )
 fi
 
+# Boot config tweaks (both layouts): mirror kernel logs to serial console so the
+# cloud QEMU boot test can observe the boot; harmless on real hardware. Also make
+# sure ISOLINUX auto-boots (the Nov-2026 Peppermint isolinux.cfg has no timeout).
+for cfg in "$ISO_TREE/boot/grub/grub.cfg" "$ISO_TREE/isolinux/isolinux.cfg"; do
+    [[ -f "$cfg" ]] || continue
+    if ! grep -q 'console=ttyS0' "$cfg"; then
+        sed -i -E 's#(^[[:space:]]*(linux|append)[[:space:]].*(quiet splash).*)$#\1 console=tty0 console=ttyS0,115200#' "$cfg"
+    fi
+done
+if [[ -f "$ISO_TREE/isolinux/isolinux.cfg" ]] && ! grep -qiE '^[[:space:]]*timeout[[:space:]]' "$ISO_TREE/isolinux/isolinux.cfg"; then
+    sed -i '1i timeout 100' "$ISO_TREE/isolinux/isolinux.cfg"
+fi
+# GRUB console (serial) for the menu: optional, only add if grub.cfg exists
+if [[ -f "$ISO_TREE/boot/grub/grub.cfg" ]] && ! grep -q 'serial --unit=0' "$ISO_TREE/boot/grub/grub.cfg"; then
+    sed -i '1i serial --unit=0 --speed=115200\nterminal_input console serial\nterminal_output console serial' "$ISO_TREE/boot/grub/grub.cfg"
+fi
+
 echo "== [5/6] Building bootable hybrid ISO =="
 # isohybrid MBR code (432 bytes) taken from the original Peppermint ISO
 dd if="$PEPPERMINT_ISO" of="$BUILD/isohdpfx.bin" bs=1 count=432 status=none

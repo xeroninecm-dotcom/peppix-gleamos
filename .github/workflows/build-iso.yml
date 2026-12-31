@@ -129,3 +129,35 @@ jobs:
             dist/BUILD-METRICS.txt
           retention-days: 14
           compression-level: 0
+
+  boot-test:
+    name: Cloud boot test (QEMU TCG, 1.5 GB RAM, serial console)
+    needs: build-iso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - name: Checkout (boot-test script)
+        uses: actions/checkout@v4
+
+      - name: Download ISO artifact from the build job
+        uses: actions/download-artifact@v4
+        with:
+          name: peppix-gleamos-1.0-amd64-iso
+          path: dist
+
+      - name: Install QEMU and pexpect
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 python3-pexpect
+
+      - name: Boot ISO headless, log in as live user, collect diagnostics
+        run: python3 scripts/cloud-boot-test.py dist/peppix-gleamos-1.0-amd64.iso
+
+      - name: Upload boot-test logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-test-logs
+          path: boot-test-logs/
+          retention-days: 14
+          if-no-files-found: warn

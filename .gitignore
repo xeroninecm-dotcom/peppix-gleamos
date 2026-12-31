@@ -1,6 +1,7 @@
 # Build outputs / heavy local artifacts (never commit)
 build/
 iso/
+boot-test-logs/
 *.iso
 *.squashfs
 *.img

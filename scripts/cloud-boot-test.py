@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""PEPPIX + GLEAMOS — cloud QEMU boot test (no KVM required, serial console).
+
+Boots the built live ISO in QEMU (TCG), waits for the serial login prompt,
+logs in as the Debian live user (user / live), runs diagnostics inside the VM
+and writes everything to boot-test-logs/.
+
+Usage: python3 scripts/cloud-boot-test.py [path/to/iso]
+"""
+import json
+import os
+import sys
+import time
+
+import pexpect
+
+ISO = sys.argv[1] if len(sys.argv) > 1 else "dist/peppix-gleamos-1.0-amd64.iso"
+OUT = "boot-test-logs"
+os.makedirs(OUT, exist_ok=True)
+
+QEMU = [
+    "qemu-system-x86_64",
+    "-m", "1536",
+    "-smp", "2",
+    "-cdrom", ISO,
+    "-boot", "d",
+    "-display", "none",
+    "-serial", "stdio",
+    "-monitor", "none",
+    "-no-reboot",
+    "-accel", "tcg,thread=multi",
+]
+
+# (name, shell command) — order matters only for readability
+CHECKS = [
+    ("os_release", "head -8 /etc/os-release"),
+    ("issue", "cat /etc/issue 2>/dev/null | head -3"),
+    ("uname", "uname -a"),
+    ("cpu", "nproc; lscpu 2>/dev/null | grep -m1 'Model name'"),
+    ("mem", "free -m"),
+    ("uptime", "uptime"),
+    ("tier", "cat /run/gleam-tier 2>&1 || echo MISSING"),
+    ("low_spec_marker", "test -f /run/gleam-low-spec && echo low-spec-marker-present || echo missing"),
+    ("lite", "gleam lite status 2>&1 || true"),
+    ("gleam_status", "gleam status 2>&1 | head -12 || true"),
+    ("lightdm", "systemctl is-active lightdm 2>&1; systemctl is-active graphical.target 2>&1"),
+    ("failed_units", "systemctl --failed --no-legend --no-pager 2>&1 | head -15"),
+    ("sessions", "ls -1 /usr/share/wayland-sessions /usr/share/xsessions 2>&1"),
+    ("binaries", "ls -1 /usr/libexec/cutefish-compat/ 2>&1 | tr '\\n' ' '"),
+    ("wallpapers", "ls /usr/share/backgrounds/cutefishos 2>/dev/null | wc -l"),
+    ("processes", "ps -eo rss=,comm= --sort=-rss | head -12"),
+    ("graphical_procs", "ps -eo rss=,comm=,args= | grep -Ei 'lightdm|Xorg|XLibre|cutefish|xfce4-session|gleamd' | grep -v grep | head -12"),
+    ("gleamd_rss_kb", "ps -o rss=,comm= -C gleamd 2>/dev/null || echo 'gleamd not running'"),
+    ("systemd_analyze", "systemd-analyze 2>&1 | head -6"),
+    ("systemd_blame", "systemd-analyze blame 2>&1 | head -12"),
+    ("swap_zram", "swapon --show 2>/dev/null | head -5; zramctl 2>/dev/null | head -5; true"),
+    ("commands", "for c in gleam cf-spotlight-ui gleam-wallpaper-daemon gleam-update gleam-welcome cf-spotlight; do printf '%s=%s ' \"$c\" \"$(command -v $c 2>/dev/null || echo MISSING)\"; done; echo"),
+]
+
+log_path = os.path.join(OUT, "serial.log")
+diag_path = os.path.join(OUT, "diagnostics.txt")
+json_path = os.path.join(OUT, "result.json")
+
+outputs = {}
+result = {
+    "iso": ISO,
+    "iso_bytes": os.path.getsize(ISO) if os.path.exists(ISO) else None,
+    "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    "checks": {},
+    "outputs": {},
+    "passed": False,
+    "error": None,
+}
+
+logf = open(log_path, "w", errors="replace")
+child = None
+t0 = time.time()
+boot_seconds = None
+
+
+def run_cmd(name, cmd, timeout=300):
+    begin = f'__PEP_{name}_BEGIN__'
+    end = f'__PEP_{name}_END__'
+    # Quotes around the marker name in the echoed command line prevent the
+    # expect pattern from matching the shell's input echo.
+    line = f'echo __PEP_"{name}"_BEGIN__; {cmd}; echo __PEP_"{name}"_END__'
+    child.sendline(line)
+    child.expect_exact(begin, timeout=timeout)
+    start = time.time()
+    child.expect_exact(end, timeout=timeout)
+    out = child.before or ""
+    out = out.replace("\r", "")
+    outputs[name] = out.strip("\n")
+    print(f"--- [{name}] ({time.time()-start:.1f}s) ---")
+    print(outputs[name])
+    sys.stdout.flush()
+
+
+try:
+    print(f"Booting {ISO} in QEMU (TCG, 1536 MB RAM, 2 vCPU)...")
+    child = pexpect.spawn(
+        QEMU[0], QEMU[1:],
+        timeout=2700,
+        encoding="utf-8",
+        codec_errors="replace",
+        maxread=65536,
+    )
+    child.logfile_read = logf
+
+    print("Waiting for serial login prompt (up to 45 min under TCG)...")
+    child.expect(r"login: ", timeout=2700)
+    boot_seconds = round(time.time() - t0, 1)
+    print(f"Reached login prompt after {boot_seconds}s")
+    result["checks"]["booted_to_login"] = True
+    result["boot_seconds_to_login"] = boot_seconds
+
+    child.sendline("user")
+    child.expect(r"Password: ", timeout=60)
+    child.sendline("live")
+    child.expect(r"user@.*[#$] ", timeout=180)
+    print("Logged in as live user on ttyS0")
+    result["checks"]["login_ok"] = True
+
+    for name, cmd in CHECKS:
+        run_cmd(name, cmd)
+
+    # Best-effort clean shutdown; then terminate QEMU if it's still alive
+    try:
+        child.sendline("sudo -n poweroff -f 2>/dev/null || true")
+        child.expect(pexpect.EOF, timeout=20)
+    except Exception:
+        pass
+    try:
+        child.terminate(force=True)
+    except Exception:
+        pass
+
+except Exception as e:  # noqa: BLE001
+    result["error"] = repr(e)
+    print(f"BOOT-TEST-ERROR: {e!r}", file=sys.stderr)
+    try:
+        print("--- last 60 lines of serial log ---")
+        lines = open(log_path, errors="replace").read().splitlines()
+        print("\n".join(lines[-60:]))
+    except Exception:
+        pass
+    if child is not None:
+        try:
+            child.terminate(force=True)
+        except Exception:
+            pass
+finally:
+    try:
+        logf.close()
+    except Exception:
+        pass
+
+# Evaluate key checks
+c = result["checks"]
+c["booted_to_login"] = bool(c.get("booted_to_login", False))
+c["login_ok"] = bool(c.get("login_ok", False))
+osr = outputs.get("os_release", "")
+c["branding_peppix_gleamos"] = "PEPPIX + GLEAMOS" in osr
+c["branding_debian_trixie"] = "trixie" in osr.lower()
+tier = outputs.get("tier", "").strip().splitlines()
+tier = tier[-1].strip() if tier else ""
+c["tier_vm_fast"] = tier == "vm-fast"
+c["tier_value"] = tier
+lite = outputs.get("lite", "")
+c["lite_mode_on"] = "Lite Mode: ON" in lite
+low = outputs.get("low_spec_marker", "")
+c["low_spec_marker"] = "low-spec-marker-present" in low
+sessions = outputs.get("sessions", "").lower()
+c["cutefish_session_present"] = "cutefish" in sessions
+c["xfce_session_present"] = "xfce" in sessions
+lightdm_lines = outputs.get("lightdm", "").strip().splitlines()
+c["lightdm_active"] = bool(lightdm_lines) and lightdm_lines[0].strip() == "active"
+c["graphical_target_active"] = len(lightdm_lines) > 1 and lightdm_lines[1].strip() == "active"
+# NOTE: gleamd only exists in a graphical session; informational, not gating.
+c["gleamd_running"] = "gleamd" in outputs.get("gleamd_rss_kb", "") and "not running" not in outputs.get("gleamd_rss_kb", "")
+
+gating = [
+    "booted_to_login",
+    "login_ok",
+    "branding_peppix_gleamos",
+    "branding_debian_trixie",
+    "tier_vm_fast",
+    "lite_mode_on",
+    "cutefish_session_present",
+]
+failed = [k for k in gating if not c.get(k)]
+
+result["outputs"] = outputs
+result["passed"] = not failed and not result["error"]
+result["failed_checks"] = failed
+result["duration_seconds"] = round(time.time() - t0, 1)
+
+with open(diag_path, "w", errors="replace") as f:
+    f.write(f"# PEPPIX + GLEAMOS cloud QEMU boot test\n")
+    f.write(f"# ISO: {ISO}\n# When: {result['timestamp_utc']}\n")
+    f.write(f"# Boot seconds to login prompt: {result.get('boot_seconds_to_login')}\n\n")
+    f.write("## Key checks\n")
+    for k, v in c.items():
+        f.write(f"{k}: {v}\n")
+    f.write("\n## Outputs\n")
+    for name, _ in CHECKS:
+        f.write(f"\n### {name}\n{outputs.get(name, '<not collected>')}\n")
+
+with open(json_path, "w") as f:
+    json.dump(result, f, indent=2)
+
+print("\n================ RESULT ================")
+print(json.dumps({k: v for k, v in result.items() if k != "outputs"}, indent=2))
+sys.exit(0 if result["passed"] else 1)
