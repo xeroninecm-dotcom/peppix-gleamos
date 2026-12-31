@@ -144,6 +144,14 @@ Work done in response:
   - `BENCHMARKS.md` (build-side metrics measured + runtime methodology + pending results table)
 - Per Rule 1 the heavy ISO/squashfs build was **NOT** run locally; it is prepared to run on GitHub Actions.
 
+### Prompt 9 — "now github repo"
+- Verified `gh` CLI authenticated as **xeroninecm-dotcom** (scopes: repo, workflow).
+- Added repo-root files to `peppix-gleam/`: `.gitignore` (ignores `build/`, `iso/`, ISOs/squashfs), `README.md` (project overview + rules + cloud build instructions + layout), copied `PROJECT_STATE.md` into repo root (so agents read it from repo too).
+- `git init -b main`, identity `xeroninecm-dotcom <xeroninecm-dotcom@users.noreply.github.com>`, committed **43 files** as `b351cc5` ("Initial PEPPIX + GLEAMOS source tree, cloud build workflow, docs"); verified no `build/`/`iso/` artifacts were staged.
+- Created **public** GitHub repo **https://github.com/xeroninecm-dotcom/peppix-gleamos** and pushed `main` (remote `origin`).
+- Push automatically triggered the cloud workflow (push path filter matched): run **52983278273** "Build PEPPIX + GLEAMOS ISO" — status **queued** at time of writing.
+- `main` commit: `b351cc5`. Actions workflow id: `475750924`.
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -173,11 +181,14 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`)
+**Cloud build run:** `52983278273` ("Build PEPPIX + GLEAMOS ISO") — **queued** (triggered by initial push on 2026-12-31T14:38:15Z). Check with `gh run list` / `gh run watch 52983278273`.
+
 **Build status:**
 - ✅ `build-binaries.sh` — succeeded locally (11 binaries).
 - ✅ `prepare-overlay.sh` — succeeded locally after bug fix: overlay at `peppix-gleam/build/overlay/` = 1,995 files, 142 MB.
-- ⏳ `remaster-iso.sh` — **NOT run locally** (Rule 1: heavy build). Ready to run in GitHub Actions via `peppix-gleam/.github/workflows/build-iso.yml`.
-- ⏳ ISO artifact — pending first successful GitHub Actions run.
+- ⏳ `remaster-iso.sh` — **NOT run locally** (Rule 1: heavy build). Running in GitHub Actions now (run 52983278273).
+- ⏳ ISO artifact — pending result of cloud run; download via `gh run download 52983278273 -n peppix-gleamos-1.0-amd64-iso`.
 - Docs added: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
 
 **Cross-distro compatibility facts learned:**
@@ -225,7 +236,7 @@ os-build/
 
 ## 6. NEXT STEPS (SUGGESTED ORDER)
 
-1. Push `~/os-build/peppix-gleam/` as a GitHub repo (tree root = project root), then run **Actions → Build PEPPIX + GLEAMOS ISO → Run workflow**; download the ISO artifact (cloud build per Rule 1).
+1. Watch cloud run `52983278273` (`gh run watch 52983278273`); if it fails, read logs (`gh run view 52983278273 --log-failed`), fix, push (push to main re-triggers workflow). On success download artifact: `gh run download 52983278273 -n peppix-gleamos-1.0-amd64-iso`.
 2. Boot the resulting ISO in a VM with ≤1.5 GB RAM (`qemu-system-x86_64 -enable-kvm -m 1536 -cdrom ...`) and verify: LightDM shows Cutefish (Wayland) + Xfce sessions, `cat /run/gleam-tier`, `gleam lite status`, `gleamd` running, `gleam webapps/wallpaper/bench` launch. Fill `docs/BENCHMARKS.md` results table.
 3. Copy tested ISO to Ventoy pendrive (`/media/mvp/Ventoy`) only after user approval; test live boot on hardware.
 4. Validate `base-packages.list` against Debian Trixie repos (fix duplicates/placeholder names).
