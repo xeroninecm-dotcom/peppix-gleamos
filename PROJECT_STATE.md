@@ -2,7 +2,7 @@
 
 > **READ THIS FILE FIRST.** Every coding agent working on this project must read this file before doing anything, follow the rules below, and update the "Work Done" section after every prompt/task.
 
-**Last updated:** 2026-12-31 (Prompt 17: manual-only builds + no-password/no-lock/root-default policy)
+**Last updated:** 2026-12-31 (Prompt 18: ISO size reduction < 2 GB + fully high-performance OS + no glass style)
 
 ---
 
@@ -15,10 +15,11 @@
 5. **All project work lives under `/home/mvp/os-build/`** (source tree, extracted roots, build outputs, research docs). Do not scatter files elsewhere.
 6. **Update this file (`/home/mvp/Desktop/PROJECT_STATE.md`) after every prompt/work item is done:** append what was done, files created/changed, current state, and next steps.
 7. Preserve normal Linux functionality when building: APT, networking, audio, hardware support, application compatibility.
-8. **Lite Mode must be the default on low-end hardware (≤ 4 GB RAM)** — disable live wallpapers, heavy transparency, and optional compatibility layers until requested.
+8. **Fully high-performance OS + no glass style (Prompt 18)** — **Lite Mode ON by default on every machine/tier** (not just ≤ 4 GB): no glass/blur/transparency, flat non-floating dock, no icon magnification, no minimize animation, GTK animations off, Xfce compositing off, live wallpapers paused, performance CPU governor on AC/desktop; optional compatibility layers stay off until requested. Glass can be re-enabled only by explicit user opt-in (`gleam lite off`).
 9. **No password, no lock screen, passwordless sudo, root by default** — the OS must not ask for a password at login/boot, must have no lock screen, and must give passwordless `sudo` + enabled `root` by default (live and installed systems).
-10. Do not copy the complete GleamOS root filesystem into the Peppermint base — selectively integrate compatible components and build Debian packages where possible.
-11. Keep deliverables in sync with the checklist in section 7.
+10. **Keep the ISO compact — target under 2 GB** (`scripts/slim-rootfs.sh` + zstd level 19 + 1 MiB blocks). Do not re-add duplicate icon themes, non-English locales, docs/man, APT caches or non-x86 firmware.
+11. Do not copy the complete GleamOS root filesystem into the Peppermint base — selectively integrate compatible components and build Debian packages where possible.
+12. Keep deliverables in sync with the checklist in section 7.
 
 ---
 
@@ -29,6 +30,7 @@
 - **Selectively integrate** GleamOS components from the real GitHub project: **https://github.com/Spidermonkey1234/gleam-os** (NOT LimeOS).
 - **Target hardware:** user's PC with **4 GB RAM** class (actual build machine: Intel Celeron N3060, 3.7 GB RAM).
 - **System defaults (Prompt 17):** no password required anywhere, no lock screen, autologin into Cutefish Wayland, passwordless `sudo`, `root` enabled by default (empty password, `/bin/bash`); dual session switchable via `gleam session xfce|cutefish`.
+- **Performance & size targets (Prompt 18):** ISO **< 2 GB** (slimmed rootfs + zstd-19/1 MiB squashfs); **no glass style** (flat Cutefish surfaces/dock, no blur/transparency, animations off, Xfce compositor off); **Lite Mode ON on every tier**, persistent opt-out via `gleam lite off`; performance governor on AC/desktop.
 - **Priority GleamOS components (1–10):**
   1. Cutefish desktop integration
   2. Gleam Dock and desktop appearance
@@ -39,7 +41,7 @@
   7. Gleam Web Apps
   8. Gleam Welcome
   9. Gleam system health utilities
-  10. Gleam hardware-adaptive Lite Mode (default ON for ≤ 4 GB RAM)
+  10. Gleam high-performance Lite Mode (default ON on every tier; no glass style; ≤ 4 GB tiers get extra ZRAM/swap)
 
 **Hardware of build machine:**
 - CPU: Intel Celeron N3060 @ 1.60 GHz, 2 cores / 2 threads (VT-x + KVM available)
@@ -234,6 +236,36 @@ Work done in response:
   - Committed `669ec8b` and pushed to `main`; `gh run list --limit 3` right after the push showed no new run (latest remains canceled `52991245857`) → manual-only workflow confirmed working.
   - **No ISO build was started** after these changes (per new rule; waits for user's go-ahead).
 
+### Prompt 18 — "now i want to reduce size of iso minimum 2gb and fully high performance opeprating system no glass style"
+- **Goal:** shrink the ISO below 2 GB, make the OS fully high-performance by default, and remove the Liquid Glass style by default.
+- **ISO size reduction:**
+  - New `scripts/slim-rootfs.sh` (run by `remaster-iso.sh` as step `[2b/6]` on the extracted rootfs before mksquashfs):
+    - Deduplicates Peppermint's 7 `Tela-circle*` icon variants (keep `Tela-circle`, replace other 6 variant dirs with symlinks → all theme names still resolve).
+    - Removes `/usr/share/{doc,man,info,help,gtk-doc,lintian}` contents.
+    - Removes non-English translations (`/usr/share/locale` keeps `en*`, `C`, `POSIX`; `locale.alias` kept).
+    - Cleans APT lists/caches (`/var/lib/apt/lists/*`, `/var/cache/apt/*.bin`, archives), debconf old files, `/var/cache/man`, `/var/log`, `/tmp`, `/var/tmp`.
+    - Removes non-x86 firmware `/usr/lib/firmware/qcom` (Qualcomm ARM SoC firmware) and `/usr/lib/firmware/netronome` (Netronome SmartNICs); all x86 GPU/Wi-Fi/Ethernet/Bluetooth/audio firmware kept.
+    - Removes `/usr/share/pocketsphinx` (unused speech model).
+  - `scripts/remaster-iso.sh`: squashfs defaults now **zstd level 19, 1 MiB blocks** (`SQUASH_LEVEL=19`, `SQUASH_BLOCK=1M`); handles xz fallback without zstd-only flag. Build time increases (~15–25 min).
+  - `.github/workflows/build-iso.yml`: BUILD-METRICS adds `squashfs_compressor=zstd-19-block-1M`, `iso_gib`, `iso_under_2gb`.
+- **High performance + no glass style:**
+  - `config/cutefish/services.conf`: `[Appearance] ReduceTransparency=true`, `ContinuousCorners=false` (no blur/transparency, square corners).
+  - New `config/cutefish/shell.conf` → `/etc/skel/.config/cutefish/shell.conf`: flat non-floating dock `Style=1`, `IconSize=48`, `MagnifiedIconSize=48` (no magnification), `MinimizeEffect=0` (no genie animation), `EdgeMargins=8`.
+  - `config/cutefish/gtk-3.0-settings.ini`: `gtk-enable-animations=false`.
+  - New `config/performance/xfwm4.xml` → `/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml`: Xfce compositing OFF (`use_compositing=false`, box move/resize preview off).
+  - `scripts/prepare-overlay.sh`: installs `shell.conf` and `xfwm4.xml` into the overlay (overlay now 2,009 files · 142 MB locally).
+  - `config/systemd/gleam-hw-tune.sh`:
+    - CPU governor: `performance` when AC/desktop (no battery or AC online), `schedutil`/`ondemand` on battery.
+    - **Lite Mode ON for EVERY tier by default** (`LOW_SPEC=1` unless `/etc/gleam/lite-mode.conf` has `LITE_MODE=off`).
+    - Writes every user's `~/.config/cutefish/services.conf` with `ReduceTransparency=true` + `ContinuousCorners=false` (unless `~/.config/gleam/manual-glass`), forces `gtk-enable-animations=false` in existing GTK settings, creates flat `shell.conf` if missing. Final log line now `PerfMode=high Glass=off`.
+  - `scripts/gleam-cli`:
+    - `gleam lite on|off|toggle|status` now uses sudo (passwordless) to touch/remove `/run/gleam-low-spec`, persists choice in `/etc/gleam/lite-mode.conf` (`LITE_MODE=on|off`), and live-applies via gdbus (`setReduceTransparency`, `setContinuousCorners`) when in a session.
+    - `gleam status` shows Lite Mode + CPU governor; help text updated.
+  - `scripts/cloud-boot-test.py`: new checks `glass_config`, `skel_defaults`, `xfce_compositor`, `cpu_governor`; new gating checks `glass_style_disabled` (services.conf ReduceTransparency=true + ContinuousCorners=false + shell.conf Style=1/MagnifiedIconSize=48 + gtk animations false) and `xfce_compositing_off`; new informational `iso_under_2gb`.
+  - Docs updated: README.md (features, requirements/targets, Lite Mode section, build steps, status, commands, layout, agent rules), docs/INSTALL.md (no-glass/high-perf + slimming), docs/KNOWN-ISSUES.md (issues 4, 16, 17), docs/BENCHMARKS.md (Prompt 18 targets).
+- Validation: syntax checks (`bash -n`, `sh -n`, `py_compile`, XML parse) pass; `slim-rootfs.sh` tested on a synthetic rootfs tree (Tela symlinks, locale keep/remove, doc/man/apt clean, qcom/netronome removed, i915 kept, pocketsphinx removed); local `prepare-overlay.sh` re-run OK (2,009 files · 142 MB) with new skel/xfwm4 files verified.
+- **No ISO build was started** (Rule 2; waits for user's approval).
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -250,8 +282,8 @@ os-build/
 ├── peppermint-root/                   # extracted Peppermint squashfs (~2.7 GB)
 └── peppix-gleam/                      # custom distribution source tree
     ├── packages/base-packages.list
-    ├── config/{systemd,security,lightdm,lock,live-config,grub,cutefish,desktop,autostart,apt,xfce,plymouth}
-    ├── scripts/{build-binaries.sh, prepare-overlay.sh, remaster-iso.sh, build-all.sh, cloud-boot-test.py, gleam-cli}
+    ├── config/{systemd,security,lightdm,lock,live-config,performance,session,grub,cutefish,desktop,autostart,apt,xfce,plymouth}
+    ├── scripts/{build-binaries.sh, prepare-overlay.sh, slim-rootfs.sh, remaster-iso.sh, build-all.sh, cloud-boot-test.py, gleam-cli}
     ├── source/{*.c, Makefile, LICENSE, protocols/*.xml}
     ├── build/{bin/, fallback-libs/, overlay/, proto-gen/, ...}
     ├── iso/                           # target for final ISO (not built yet)
@@ -263,7 +295,7 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
-**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 commit `669ec8b`)
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`; Prompt 17 commits `669ec8b` + docs `84829b8`; Prompt 18 changes committed/pushed after this update)
 **Workflow trigger:** **MANUAL-ONLY** (`workflow_dispatch`) since Prompt 17 — pushing commits does NOT trigger a build. **Rule 2: ask the user before starting any ISO build.**
 **Cloud build runs:**
 - `52983278273` — FAILED (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
@@ -275,7 +307,8 @@ os-build/
 
 **Build status:**
 - ✅ `build-binaries.sh` — succeeded locally (11 binaries; 10 compiled + 1 prebuilt fallback locally) and in cloud (all 11 compiled from source incl. `gleam-wallpaper-daemon` with `libmpv-dev`).
-- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB; 2,007 files after Prompt 17 additions) and in cloud (1,994 files, 139 MB).
+- ✅ `prepare-overlay.sh` — succeeded locally (1,995 files, 142 MB; 2,007 files after Prompt 17; **2,009 files · 142 MB after Prompt 18**) and in cloud (1,994 files, 139 MB for the old run).
+- ✅ `slim-rootfs.sh` (Prompt 18) — tested on a synthetic rootfs (Tela dedupe symlinks, locale keep/remove, docs/man/apt clean, qcom+netronome removed, i915 kept, pocketsphinx removed); not yet run in cloud. Expected squashfs ~1.5–1.8 GB → ISO target **< 2 GB**.
 - ✅ `remaster-iso.sh` — succeeded in GitHub Actions run 52983966317: squashfs 2,230,276,096 B (zstd), ISO 2,420,817,920 B, BIOS+UEFI El Torito, MBR isohybrid+GPT+APM verified.
 - 🟡 ISO artifact — no local ISO (download canceled); latest built ISO artifacts (runs 52983966317 / 52989253625) pre-date the new no-password/no-lock policy. Next build (only after user approval) will include them and the full cloud boot test.
 - Docs present: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
@@ -328,13 +361,14 @@ os-build/
 - **Local rootfs oddity:** several files in `~/os-build/peppermint-root` (e.g. `/usr/bin/live-config`, `/etc/sudoers`, Xfce XML defaults, locker binaries) are 0 bytes / appear truncated from the earlier local extraction, so static assumptions should be checked against the cloud-fresh rootfs; overlay/scripts do not depend on local file content.
 - `gleam-hw-tune.sh` live-medium check fixed to `! -d /run/live/medium` (Prompt 17).
 - `gleam session xfce|cutefish` added so the Xfce fallback remains reachable despite autologin (writes `/etc/lightdm/lightdm.conf.d/60-peppix-gleam-session.conf` and restarts LightDM).
+- **Prompt 18 policy (ISO < 2 GB · high performance · no glass):** `slim-rootfs.sh` strips duplicate Tela-circle icon variants (symlink), non-English locales, docs/man/help, APT lists/caches, non-x86 `qcom`/`netronome` firmware and pocketsphinx model; zstd-19 + 1M blocks. No-glass/high-perf defaults are static overlay configs (`config/cutefish/{services.conf,shell.conf,gtk-3.0-settings.ini}`, `config/performance/xfwm4.xml`) + `gleam-hw-tune.sh` (Lite Mode ON every tier, performance governor on AC/desktop) + `gleam lite` persistence (`/etc/gleam/lite-mode.conf`). Not yet verified in a VM (no build without approval). Trade-offs documented in `docs/KNOWN-ISSUES.md` #16–17; English-only UI after slimming.
 
 ---
 
 ## 6. NEXT STEPS (SUGGESTED ORDER)
 
-1. **Ask the user whether to start a new ISO build** (Rule 2). Only after explicit approval: `gh workflow run build-iso.yml` (workflow is manual-only; do NOT push to trigger). Watch the run; fix any failures locally with lightweight checks and push (pushes do not rebuild).
-2. After the approved build + boot test pass: download the artifact (or read `boot-test-logs` directly from the run) and verify the new gating checks: empty-password live login, `sudo -n` OK, root shadow EMPTY, PAM nullok, LightDM autologin → `cutefish-wayland`, lockers removed/no-op and none running, tier `vm-fast`, Lite Mode ON. Fill `docs/BENCHMARKS.md` results table from `boot-test-logs`.
+1. **Ask the user whether to start a new ISO build** (Rule 2). Only after explicit approval: `gh workflow run build-iso.yml` (workflow is manual-only; do NOT push to trigger). Watch the run (~15–25 min due to zstd-19); fix any failures locally with lightweight checks and push (pushes do not rebuild).
+2. After the approved build + boot test pass: check `BUILD-METRICS.txt` (`iso_bytes`, `iso_under_2gb`; target < 2 GB) and download `boot-test-logs`; verify gating checks: empty-password live login, `sudo -n` OK, root shadow EMPTY, PAM nullok, LightDM autologin → `cutefish-wayland`, lockers removed/no-op and none running, tier `vm-fast`, Lite Mode ON, `glass_style_disabled`, `xfce_compositing_off`; check `iso_under_2gb` and `cpu_governor`. Fill `docs/BENCHMARKS.md` results table from `boot-test-logs`. If ISO is still > 2 GB, consider next slimming step (e.g. remove additional non-x86 firmware dirs, strip unused icon themes) or `SQUASH_COMP=xz`.
 3. Optionally test Xfce fallback with `gleam session xfce` in the VM / on hardware.
 4. Copy tested ISO to Ventoy pendrive (`/media/mvp/Ventoy`) only after user approval; test live boot on hardware.
 5. Validate `base-packages.list` against Debian Trixie repos (fix duplicates/placeholder names).
@@ -357,6 +391,9 @@ bash ~/os-build/peppix-gleam/scripts/build-binaries.sh
 
 # Assemble overlay (lightweight file copy, validates new config installs locally)
 bash ~/os-build/peppix-gleam/scripts/prepare-overlay.sh
+
+# Test rootfs slimming (lightweight, safe on a temp dir copy only)
+bash ~/os-build/peppix-gleam/scripts/slim-rootfs.sh /tmp/opencode/test-rootfs
 
 # Trigger cloud build — ONLY AFTER ASKING THE USER (Rule 2; manual-only workflow)
 # gh workflow run build-iso.yml

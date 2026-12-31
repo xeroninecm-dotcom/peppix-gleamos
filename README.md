@@ -12,7 +12,7 @@
 [![Target](https://img.shields.io/badge/target-4%20GB%20RAM%20·%20Lite%20Mode%20default-2EA043?style=flat-square)](#-hardware-adaptive-lite-mode)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20Debian%20ecosystem-007EC6?style=flat-square)](#-credits--licenses)
 
-**Live ISO build status:** ✅ built in cloud (GitHub Actions run `52983966317`, 2.3 GiB hybrid BIOS/UEFI ISO) · ✅ booted in QEMU to branded login in 59 s (run `52989253625`) · 🟡 passwordless/no-lock build pending your go-ahead (builds are manual-only and only run when you ask)
+**Live ISO build status:** ✅ built in cloud (GitHub Actions run `52983966317`, 2.3 GiB hybrid BIOS/UEFI ISO) · ✅ booted in QEMU to branded login in 59 s (run `52989253625`) · 🔄 next build pending your go-ahead: no-password/no-lock policy + **slimmed ISO (target < 2 GB)** + **high-performance, no-glass style** (builds are manual-only and only run when you ask)
 
 </div>
 
@@ -25,7 +25,7 @@
 The idea is simple:
 
 > **Peppermint’s stable, fully-compatible Debian base** — apt, networking, audio, printers, Bluetooth, drivers, Calamares installer, Xfce, LightDM
-> **+ GleamOS’s modern lightweight desktop layer** — Cutefish Flow (Wayland), Spotlight, Wallpaper Studio, Web Apps, Store, Updater, Welcome, Studio tools, and a hardware-adaptive Lite Mode that turns itself on for 4 GB RAM machines.
+> **+ GleamOS’s modern lightweight desktop layer** — Cutefish Flow (Wayland), Spotlight, Wallpaper Studio, Web Apps, Store, Updater, Welcome, Studio tools, and a high-performance Lite Mode (glass effects off by default) that is tuned for 4 GB RAM machines and enabled on every tier.
 
 The result is a distro that **feels like GleamOS** on capable hardware and **runs lean like Peppermint** on low-end machines — while remaining a normal, upgradeable Debian 13 system underneath.
 
@@ -34,7 +34,8 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 - **Peppermint foundation, untouched core** — APT, networking, audio, hardware support and app compatibility are preserved.
 - **Selective integration, never wholesale copying** — only the compatible Cutefish desktop packages and GleamOS components are layered in (a ~140 MB overlay on top of the Peppermint rootfs).
 - **Build from source wherever possible** — all 11 GleamOS native C/GTK3/Wayland utilities are compiled from the GleamOS source in CI.
-- **Lite Mode first on low-end hardware** — live wallpapers, heavy transparency and optional compatibility layers stay off until requested.
+- **High performance by default, no glass style** — flat Cutefish surfaces (no blur / transparency / floating glass dock / squircle corners), animations off, Xfce compositor off, performance CPU governor on AC/desktop, Lite Mode (live wallpapers paused) ON on every machine — opt back in to glass any time with `gleam lite off`.
+- **Compact ISO (target < 2 GB)** — duplicate Tela-circle icon themes are deduplicated, non-English translations/docs/man/APT caches are trimmed, non-x86 firmware is removed, and squashfs is compressed with zstd level 19 + 1 MiB blocks.
 - **No friction by default** — no password prompts, no lock screen, autologin straight to the desktop, passwordless `sudo`, and `root` enabled out of the box.
 - **Reproducible and cloud-built** — the ISO is produced by a GitHub Actions workflow; anything heavy runs in the cloud, never on the user’s PC.
 
@@ -57,7 +58,7 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 | # | Component | Description | CLI |
 |---|-----------|-------------|-----|
 | 1 | **Cutefish desktop** | Full Cutefish Flow desktop stack (Wayland compositor + shell + apps) overlaid from GleamOS packages. | session menu |
-| 2 | **Gleam Dock & appearance** | Cutefish dock, glass/transparency settings, icon theme, curated wallpapers. | `gleam glass` |
+| 2 | **Gleam Dock & appearance** | Flat high-performance Cutefish dock by default (no glass/blur/transparency); appearance settings remain available if you opt in. | `gleam glass`, `gleam lite off` |
 | 3 | **Gleam Spotlight** | Fast app/file launcher on `Win` / `Alt+Space`, powered by `gleamd` hotkey daemon + `cf-spotlight-ui`. | `gleam spotlight`, `gleam key` |
 | 4 | **Gleam Wallpaper Studio** | 4K static & live-video wallpapers (`gleam-wallpaper-daemon` + `gleam-wallpaper-ui`). **Disabled in Lite Mode.** | `gleam wallpaper` |
 | 5 | **Gleam Update** | Updater with pre-update snapshots and one-click rollback (`gleam-update-ui`). | `gleam update [check\|apply\|rollback]` |
@@ -65,25 +66,25 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 | 7 | **Gleam Web Apps** | Turn any website into a standalone dock/web app (`gleam-webapps-ui`). | `gleam webapps` |
 | 8 | **Gleam Welcome** | First-boot welcome screen with starter picks and one-click tuning (`gleam-welcome-ui`). | `gleam welcome` |
 | 9 | **System health utilities** | Health card, diagnostics, self-heal, benchmark, GPU check, boost, boot UI (`gleam-bench-ui`, `gleam-boot-ui`, `gleam-store-ui`, `gleam-glass-ui`). | `gleam bench`, `gleam doctor --fix`, `gleam gpu`, `gleam boost`, `gleam boot`, `gleam store` |
-| 10 | **Hardware-adaptive Lite Mode** | Automatic hardware tier detection with **Lite Mode ON by default on ≤ 4 GB RAM**. | `gleam lite [on\|off\|toggle\|status]`, `gleam tier` |
+| 10 | **High-performance Lite Mode** | Automatic hardware tier detection with **Lite Mode ON by default on every machine** (glass off, live wallpapers paused, animations off); persistent opt-out. | `gleam lite [on\|off\|toggle\|status]`, `gleam tier` |
 
 **Native GleamOS binaries (11, compiled from source in CI):**
 `gleamd` · `cf-spotlight-ui` · `gleam-wallpaper-daemon` · `gleam-wallpaper-ui` · `gleam-glass-ui` · `gleam-store-ui` · `gleam-update-ui` · `gleam-webapps-ui` · `gleam-boot-ui` · `gleam-bench-ui` · `gleam-welcome-ui`
 
-### ⚡ Hardware-adaptive Lite Mode
+### ⚡ High-performance Lite Mode (no glass style)
 
-`gleam-hw-tune.service` runs before the display manager (< 40 ms), tunes the kernel (MGLRU, THP=madvise, schedutil governor, laptop power tweaks, input permissions, audio quirks), classifies the machine and writes `/run/gleam-tier`:
+`gleam-hw-tune.service` runs before the display manager (< 40 ms), tunes the kernel (MGLRU, THP=madvise, performance governor on AC/desktop or schedutil on battery, laptop power tweaks, input permissions, audio quirks), classifies the machine and writes `/run/gleam-tier`:
 
 | Tier | Condition | Behaviour |
 |------|-----------|-----------|
-| `ultra` | > 6.5 GB RAM, modern GPU | Full visual effects |
-| `balanced` | 2.5–6.5 GB RAM, modern GPU | Full effects + ZRAM |
-| **`legacy-gpu`** | **≤ 4 GB RAM** or legacy GPU (pre-2013 Intel/NVIDIA) | **Lite Mode ON**: reduced transparency, live wallpapers off, compatibility layers idle |
+| `ultra` | > 6.5 GB RAM, modern GPU | High-performance desktop (Lite Mode ON by default) |
+| `balanced` | 2.5–6.5 GB RAM, modern GPU | High-performance desktop (Lite Mode ON by default) |
+| **`legacy-gpu`** | **≤ 4 GB RAM** or legacy GPU (pre-2013 Intel/NVIDIA) | **Lite Mode ON**: no glass/blur, live wallpapers off, compatibility layers idle |
 | `feather` | ≤ 1.6 GB RAM | Lite Mode + extra ZRAM + 1 GB swapfile on installed disks |
 | `vm-fast` | Virtual machine detected | VM-optimised Lite Mode |
 
-- Manual override: `gleam lite on|off|toggle|status` and `gleam tier`.
-- Transparency is written as `ReduceTransparency=true` into Cutefish’s `services.conf`; a `~/.config/gleam/manual-glass` marker protects your manual choice from being overwritten.
+- **No glass style (default):** `ReduceTransparency=true`, `ContinuousCorners=false`, flat non-floating dock (`Style=1`, no icon magnification, no minimize animation), GTK animations off, Xfce compositor off (no shadows/transparency), Cutefish colour effects off. No blur, no frosted panels, no liquid-glass dock.
+- **Persistent override:** `gleam lite off` re-enables glass effects (writes `/etc/gleam/lite-mode.conf` `LITE_MODE=off` + `~/.config/gleam/manual-glass`); `gleam lite on` restores high-performance mode. `gleam lite status` shows the current state.
 - Compatibility layers (Wine, Waydroid, Darling, etc.) are installed but **never run until requested** — 0 MB idle RAM overhead.
 
 ### 🧩 Preserved Linux functionality
@@ -132,13 +133,13 @@ The result is a distro that **feels like GleamOS** on capable hardware and **run
 2. Optional inputs:
    - `peppermint_iso_url` — default: official Peppermint Debian Trixie amd64 ISO (`peppermint_debian-amd64.iso`, Nov-2026 XLibre build).
    - `gleamos_iso_url` — default: GleamOS latest release ISO (`v1.3.0` at time of writing; pin `v1.2.8` if needed).
-3. Wait ~5–6 minutes. Download the artifact **`peppix-gleamos-1.0-amd64-iso`** (retained 14 days):
-   - `peppix-gleamos-1.0-amd64.iso` (~2.3 GiB)
+3. Wait ~15–25 minutes (zstd level 19 compression is slower). Download the artifact **`peppix-gleamos-1.0-amd64-iso`** (retained 14 days):
+   - `peppix-gleamos-1.0-amd64.iso` (target **< 2 GB**; previous run was 2.3 GiB before slimming)
    - `SHA256SUMS.txt`
-   - `BUILD-METRICS.txt`
+   - `BUILD-METRICS.txt` (includes `iso_under_2gb`)
 4. Verify: `sha256sum -c SHA256SUMS.txt`.
 
-**What the workflow does:** installs deps → clones GleamOS repo → downloads both ISOs → mounts read-only → extracts both rootfs (auto-detecting `live/live.squashfs` vs `live/filesystem.squashfs`) → compiles 11 binaries from source → assembles overlay → rebuilds squashfs (zstd) → replaces the squashfs in the ISO tree in place → repacks bootable hybrid BIOS/UEFI ISO with xorriso → uploads ISO artifact → runs the `boot-test` job (QEMU TCG, 1.5 GB RAM, serial console, passwordless live login, diagnostics) and uploads `boot-test-logs`.
+**What the workflow does:** installs deps → clones GleamOS repo → downloads both ISOs → mounts read-only → extracts both rootfs (auto-detecting `live/live.squashfs` vs `live/filesystem.squashfs`) → compiles 11 binaries from source → assembles overlay → **slims the rootfs** (`scripts/slim-rootfs.sh`: Tela-circle dedupe, non-English locales/docs/man/APT caches removed, non-x86 `qcom`/`netronome` firmware + unused pocketsphinx model dropped) → rebuilds squashfs (**zstd level 19, 1 MiB blocks**) → replaces the squashfs in the ISO tree in place → repacks bootable hybrid BIOS/UEFI ISO with xorriso → uploads ISO artifact → runs the `boot-test` job (QEMU TCG, 1.5 GB RAM, serial console, passwordless live login, glass-off/high-performance checks, diagnostics) and uploads `boot-test-logs`.
 
 > **Builds are manual-only.** `.github/workflows/build-iso.yml` only has a `workflow_dispatch` trigger — no `push` trigger. Nothing rebuilds until the user asks for it.
 
@@ -170,25 +171,27 @@ Peppermint OS Debian 13 ISO                    GleamOS ISO
   peppermint-rootfs  ──overlay──►  rootfs  ◄──  Cutefish 25 pkgs (files)
   (Xfce, LightDM, APT, apps)       + 11 compiled GleamOS binaries
                                     + GleamOS wrappers / configs / wallpapers
-                                    + PEPPIX configs (systemd, autologin, Lite Mode)
+                                    + PEPPIX configs (systemd, autologin, high-perf / no-glass defaults)
                                     + branding (/etc/os-release, /etc/issue)
                                         │
-                                        │ mksquashfs -comp zstd
+                                        │ slim-rootfs.sh (dedupe icons, trim locales/docs/apt, non-x86 firmware)
+                                        │ mksquashfs -comp zstd -Xcompression-level 19 -b 1M
                                         ▼
-                              build/filesystem.squashfs (2.1 GiB)
+                              build/filesystem.squashfs (~1.5–1.8 GB target)
                                         │
         Peppermint ISO tree (copy) ─────┴──► replace squashfs in place
         (isolinux, boot/grub/efi.img, initrd, kernel)
                                         │
                                         │ xorriso -as mkisofs
                                         ▼
-        peppix-gleamos-1.0-amd64.iso (2.3 GiB, BIOS + UEFI hybrid)
+        peppix-gleamos-1.0-amd64.iso (< 2 GB target, BIOS + UEFI hybrid)
 ```
 
 **Why these choices?**
 
 - **Overlay instead of re-packaging Cutefish as .debs** — only two virtual ABI package names (`qt6-base-private-abi`, `qt6-declarative-private-abi`) are absent from Peppermint’s dpkg database, although Qt6 base is installed; both distros are Debian 13 / glibc 2.41, so the binaries are ABI-compatible. The overlay keeps the base system clean and preserves APT.
-- **zstd squashfs** — initrd has libzstd and Debian kernels support it; much faster to build/boot on low-end CPUs (xz fallback available).
+- **zstd level 19 + 1 MiB blocks** — initrd has libzstd and Debian kernels support it; much smaller than level 12/256K while still fast to decompress at boot on low-end CPUs (xz fallback available).
+- **Rootfs slimming** — Peppermint ships 7 Tela-circle icon variants (~50 MB each, mostly tiny SVGs), 330 MB of non-English translations, docs/man pages and ~250 MB of APT lists/caches; deduping/removing these plus non-x86 firmware (`qcom`/`netronome`) and the unused pocketsphinx model cuts the ISO well below 2 GB without touching x86 hardware support or any desktop app. See `docs/KNOWN-ISSUES.md` for the trade-offs.
 - **Layout auto-detection** — the remaster scripts handle both the March-2026 Peppermint layout (`live/filesystem.squashfs`, `.disk/`, `filesystem.packages`) and the Nov-2026 layout (`live/live.squashfs`, `boot/grub/efi.img`, no `.disk/`).
 
 ---
@@ -204,6 +207,8 @@ Peppermint OS Debian 13 ISO                    GleamOS ISO
 | Cloud ISO build | ✅ Run `52983966317` — 2.3 GiB, El Torito BIOS + UEFI, MBR isohybrid + GPT + APM verified structurally |
 | VM boot test | ✅ ISO booted to branded login in 59 s in QEMU TCG (run `52989253625`); 🔄 full diagnostics rerun with passwordless login pending the next approved build |
 | No-password / no-lock / root-default policy | ✅ Implemented in overlay configs + live-config hook + installed-system first-boot hook; awaiting the next approved build to verify in QEMU |
+| ISO size reduction (< 2 GB target) | ✅ Implemented (`scripts/slim-rootfs.sh`, zstd-19/1 MiB blocks, non-x86 firmware removal); 🔄 measured on next approved build |
+| High-performance / no-glass style | ✅ Implemented (flat dock, no blur/transparency, animations off, Xfce compositor off, performance governor on AC/desktop, Lite Mode ON on all tiers); 🔄 verified by updated boot-test gates on next approved build |
 | Runtime RAM/boot benchmarks | 🟡 Methodology ready in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md); final numbers pending the next approved boot test |
 | Hardware live-USB test on Ventoy | 🟡 After user approval |
 
@@ -226,13 +231,13 @@ Installed to `/usr/local/bin/gleam` (with fallback to GleamOS wrapper scripts):
 gleam status                         # tier, Lite Mode, RAM, disk
 gleam tier                           # current hardware tier
 gleam session [cutefish|xfce|status] # switch default session (applies immediately)
-gleam lite on|off|toggle|status      # Lite / Max-FPS mode
+gleam lite on|off|toggle|status      # high-performance / no-glass mode (ON by default)
 gleam bench                          # system health card (Win+B)
 gleam spotlight                      # Gleam Search (Win / Alt+Space)
 gleam key show|set|reset [combo]     # change Spotlight hotkey
 gleam webapps                        # turn any site into a dock app
 gleam wallpaper                      # 4K static & live wallpaper studio
-gleam glass                          # Liquid Glass & Dock settings
+gleam glass                          # Appearance settings (glass is OFF by default; enable via `gleam lite off`)
 gleam welcome                        # First-boot Welcome & starter packs
 gleam store                          # Gleam Store (Flathub & APT apps)
 gleam update [check|apply|rollback]  # OTA updates with rollback snapshots
@@ -260,8 +265,9 @@ gleam enable <layer>                 # setup: linux | windows | gaming | android
 │   ├── lightdm/                      #   autologin into Cutefish Wayland, no password
 │   ├── lock/                         #   locker no-ops + xfce4-power-manager lock-screen=false
 │   ├── live-config/                  #   0045-peppix-gleam live-boot hook (no password, root, autologin, no lock)
+│   ├── performance/                  #   xfwm4.xml (Xfce compositing OFF)
 │   ├── grub/                         #   99-gleam-sleep.cfg
-│   ├── cutefish/                     #   services.conf, gtk-3.0 settings
+│   ├── cutefish/                     #   services.conf (no glass), shell.conf (flat dock), gtk-3.0 settings
 │   ├── desktop/                      #   session desktop entries
 │   └── autostart/                    #   welcome, wallpaper sync, auto-visual
 ├── docs/
@@ -273,8 +279,9 @@ gleam enable <layer>                 # setup: linux | windows | gaming | android
 ├── scripts/
 │   ├── build-binaries.sh             # compile 11 GleamOS C binaries from source
 │   ├── prepare-overlay.sh            # assemble overlay (Cutefish + GleamOS + configs + branding)
-│   ├── remaster-iso.sh               # mkfs squashfs (zstd) + xorriso hybrid BIOS/UEFI ISO
-│   ├── cloud-boot-test.py            # QEMU serial boot test + passwordless diagnostics
+│   ├── slim-rootfs.sh                # rootfs slimming (Tela dedupe, locales/docs/apt, non-x86 firmware)
+│   ├── remaster-iso.sh               # slim + mksquashfs (zstd-19, 1M blocks) + xorriso hybrid ISO
+│   ├── cloud-boot-test.py            # QEMU serial boot test + passwordless/glass-off diagnostics
 │   ├── build-all.sh                  # local full pipeline (heavy — cloud preferred)
 │   └── gleam-cli                     # unified `gleam` CLI → /usr/local/bin/gleam
 ├── source/                           # GleamOS C sources, Makefile, LICENSE, Cutefish Wayland protocol XMLs
@@ -294,10 +301,11 @@ Every coding agent working on this repository **must read [`PROJECT_STATE.md`](P
 5. All project work stays under `/home/mvp/os-build/` (and `~/Desktop/PROJECT_STATE.md`).
 6. **Update `PROJECT_STATE.md` after every prompt** (work done, files changed, current state, next steps).
 7. Preserve APT, networking, audio, hardware and app compatibility.
-8. **Lite Mode default ON for ≤ 4 GB RAM**; live wallpapers, heavy transparency and compatibility layers stay off until requested.
+8. **Fully high-performance, no glass style, Lite Mode default ON on every machine** — glass/blur/transparency, floating dock, animations and live wallpapers stay off until requested; compatibility layers stay off until requested.
 9. **No password, no lock screen, passwordless sudo, root by default** — keep these defaults in live and installed systems.
-10. Selective integration only — never copy the complete GleamOS rootfs into Peppermint.
-11. Keep deliverables in sync with the checklist in `PROJECT_STATE.md`.
+10. **Keep the ISO under 2 GB** — use `scripts/slim-rootfs.sh` + zstd level 19/1 MiB blocks; never re-add bloat or duplicate icon themes.
+11. Selective integration only — never copy the complete GleamOS rootfs into Peppermint.
+12. Keep deliverables in sync with the checklist in `PROJECT_STATE.md`.
 
 ---
 

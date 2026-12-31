@@ -92,7 +92,10 @@ ln -sf /etc/systemd/system/gleam-hw-tune.service "$OVERLAY/etc/systemd/system/mu
 }
 install -Dm0644 "$CONFIG/grub/99-gleam-sleep.cfg"           "$OVERLAY/etc/default/grub.d/99-gleam-sleep.cfg"
 install -Dm0644 "$CONFIG/cutefish/services.conf"            "$OVERLAY/etc/skel/.config/cutefish/services.conf"
+install -Dm0644 "$CONFIG/cutefish/shell.conf"               "$OVERLAY/etc/skel/.config/cutefish/shell.conf"
 install -Dm0644 "$CONFIG/cutefish/gtk-3.0-settings.ini"     "$OVERLAY/etc/skel/.config/gtk-3.0/settings.ini"
+# High-performance / no-glass defaults: Xfce compositor OFF (no shadows/transparency/blur)
+install -Dm0644 "$CONFIG/performance/xfwm4.xml"             "$OVERLAY/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
 install -Dm0644 "$CONFIG/autostart/gleam-welcome.desktop"   "$OVERLAY/etc/xdg/autostart/gleam-welcome.desktop"
 install -Dm0644 "$CONFIG/autostart/gleam-wallpaper-sync.desktop" "$OVERLAY/etc/xdg/autostart/gleam-wallpaper-sync.desktop"
 install -Dm0644 "$CONFIG/autostart/gleam-auto-visual.desktop"    "$OVERLAY/etc/xdg/autostart/gleam-auto-visual.desktop"

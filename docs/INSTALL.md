@@ -47,29 +47,33 @@ Safe choices:
   - System health tools (`gleam bench`, `gleam doctor`, `gleam gpu`, `gleam boost`)
   - Gleam Store (`gleam store`)
   - Clipboard history (`gleam clip`, Win+V)
-  - Hardware-adaptive **Lite Mode** (`gleam lite status|on|off|toggle`), default ON on ≤4 GB RAM.
+  - **High-performance / no-glass Lite Mode** (`gleam lite status|on|off|toggle`), default **ON on every machine**, with a persistent opt-out.
   - Compatibility helpers (Wine/Waydroid/Darling scripts; layers are on-demand, 0 MB idle, disabled in Lite Mode).
 
-## 4. Lite Mode (4 GB RAM default)
+## 4. High-performance Lite Mode & no-glass style (default)
 
 `gleam-hw-tune.service` runs before the display manager and writes the hardware tier to `/run/gleam-tier`:
 
 | Tier | Condition | Behaviour |
 |------|-----------|-----------|
-| `ultra` | > 6 GB RAM, modern GPU | full effects |
-| `balanced` | 2.5–6 GB RAM, modern GPU | full effects + ZRAM |
-| `legacy-gpu` | ≤ 4 GB RAM or legacy GPU | **Lite Mode**: no live wallpapers, reduced transparency |
+| `ultra` | > 6.5 GB RAM, modern GPU | high-performance desktop, Lite Mode ON by default |
+| `balanced` | 2.5–6.5 GB RAM, modern GPU | high-performance desktop, Lite Mode ON by default |
+| `legacy-gpu` | ≤ 4 GB RAM or legacy GPU | **Lite Mode**: no glass/blur, no live wallpapers, reduced transparency |
 | `feather` | ≤ 1.6 GB RAM | Lite Mode + extra ZRAM + 1 GB swapfile |
 | `vm-fast` | Virtual machine | VM-optimised Lite Mode |
 
-Toggle manually: `gleam lite on` / `gleam lite off` / `gleam lite status`.
-Override marker: `~/.config/gleam/manual-glass` (if present, tuner will not override your transparency preference).
+- **No glass style (default):** flat Cutefish surfaces (`ReduceTransparency=true`, `ContinuousCorners=false`), flat non-floating dock (`Style=1`, no icon magnification, no minimize animation), GTK animations off, Xfce compositor off (`xfwm4.xml`), no live wallpapers.
+- **Performance governor:** `performance` when on AC/desktop (or no battery), `schedutil`/`ondemand` on battery; plus GleamOS kernel sysctl (BBR, low-latency, MGLRU, THP=madvise) and zram module.
+- **Toggle:** `gleam lite on` / `gleam lite off` / `gleam lite status`. `off` enables the glass/Liquid Glass style and persists via `/etc/gleam/lite-mode.conf` (`LITE_MODE=off`) + `~/.config/gleam/manual-glass`; `on` restores high-performance defaults.
+- **Override marker:** `~/.config/gleam/manual-glass` (if present, the tuner will not override your transparency/shape preference).
 
 ## 5. First boot / usage examples
 
 ```bash
-gleam status          # tier, Lite Mode, RAM, disk
+gleam status          # tier, Lite Mode, CPU governor, RAM, disk
 gleam tier            # current hardware tier
+gleam lite status     # high-performance / no-glass mode state
+gleam lite off        # opt in to glass effects (persists; `gleam lite on` restores)
 gleam session xfce    # switch default/autologin session to Xfce (X11)
 gleam session cutefish # switch back to Cutefish (Wayland)
 gleam bench           # system health card

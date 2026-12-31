@@ -26,8 +26,8 @@ Usage:
   gleam spotlight                       Open Gleam Search (Win / Alt+Space)
   gleam store                           Open Gleam Store (Flathub & APT apps)
   gleam update [check|apply|rollback]   OTA Updates with rollback snapshots
-  gleam lite [on|off|toggle|status]     Toggle Lite / Max-FPS Mode (default ON on <=4 GB)
-  gleam glass                           Open Liquid Glass & Dock Settings
+  gleam lite [on|off|toggle|status]     Toggle High-Performance / Lite Mode (default ON, no glass style)
+  gleam glass                           Open Appearance Settings (glass effects are off by default)
   gleam wallpaper                       Open 4K Static & Live Video Wallpaper Studio
   gleam key <show|set|reset> [Combo]    Customize global Spotlight hotkey
   gleam boot                            Open Dual-Boot Order & Windows Sandbox UI
@@ -49,7 +49,8 @@ case "${1:-}" in
         echo "=== PEPPIX + GLEAMOS Status ==="
         echo "Version: $GVER"
         echo "Tier: $(cat /run/gleam-tier 2>/dev/null || echo 'unknown')"
-        echo "Lite Mode: $([ -f /run/gleam-low-spec ] && echo 'ON' || echo 'OFF')"
+        echo "Lite Mode: $([ -f /run/gleam-low-spec ] && echo 'ON' || echo 'OFF') (high-performance, glass style off by default)"
+        echo "CPU governor: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo 'n/a')"
         free -h
         echo "---"
         df -h / | tail -1
@@ -59,22 +60,40 @@ case "${1:-}" in
         ;;
     lite)
         shift
-        case "${1:-}" in
+        _apply_glass_live() { # $1 = on (high-perf, glass off) | off (glass on)
+            local val=true corners=false
+            if [ "$1" = "off" ]; then val=false; corners=true; fi
+            if command -v gdbus >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}${XDG_RUNTIME_DIR:-}" ]; then
+                gdbus call --session --dest org.cutefish.Services \
+                    --object-path /org/cutefish/Services/Appearance \
+                    --method org.cutefish.Services.Appearance.setReduceTransparency "$val" >/dev/null 2>&1 || true
+                gdbus call --session --dest org.cutefish.Services \
+                    --object-path /org/cutefish/Services/Appearance \
+                    --method org.cutefish.Services.Appearance.setContinuousCorners "$corners" >/dev/null 2>&1 || true
+            fi
+        }
+        _persist_lite() { # $1 = on | off
+            sudo mkdir -p /etc/gleam 2>/dev/null || true
+            printf 'LITE_MODE=%s\n' "$1" | sudo tee /etc/gleam/lite-mode.conf >/dev/null 2>&1 || true
+            if [ "$1" = "on" ]; then sudo touch /run/gleam-low-spec 2>/dev/null || true
+            else sudo rm -f /run/gleam-low-spec 2>/dev/null || true; fi
+        }
+        case "${1:-status}" in
             on)
-                touch /run/gleam-low-spec
-                echo "Lite Mode: ON (transparency reduced, live wallpapers disabled)"
+                _persist_lite on; _apply_glass_live on
+                echo "Lite Mode: ON (high performance: glass/blur off, animations off, live wallpapers paused)"
                 ;;
             off)
-                rm -f /run/gleam-low-spec
-                echo "Lite Mode: OFF (full visual effects enabled)"
+                _persist_lite off; _apply_glass_live off
+                echo "Lite Mode: OFF (glass effects enabled; persists across reboots)"
                 ;;
             toggle)
                 if [[ -f /run/gleam-low-spec ]]; then
-                    rm -f /run/gleam-low-spec
-                    echo "Lite Mode: OFF"
+                    _persist_lite off; _apply_glass_live off
+                    echo "Lite Mode: OFF (glass effects enabled; persists across reboots)"
                 else
-                    touch /run/gleam-low-spec
-                    echo "Lite Mode: ON"
+                    _persist_lite on; _apply_glass_live on
+                    echo "Lite Mode: ON (high performance: glass/blur off, animations off, live wallpapers paused)"
                 fi
                 ;;
             status|*)

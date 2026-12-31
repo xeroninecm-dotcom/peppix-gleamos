@@ -1,6 +1,15 @@
 # BENCHMARKS — RAM & BOOT
 
-Status: 2026-12-31 — cloud ISO built (run `52983966317`) and QEMU boot test reached the branded login prompt in **59.1 s** (TCG, 1536 MB, run `52989253625`). Full post-login RAM benchmarks are **pending the next approved build** (after the Prompt 17 no-password/no-lock changes; builds are manual-only).
+Status: 2026-12-31 — cloud ISO built (run `52983966317`, 2.42 GB / 2.25 GiB) and QEMU boot test reached the branded login prompt in **59.1 s** (TCG, 1536 MB, run `52989253625`). Full post-login RAM benchmarks are **pending the next approved build**, which will also validate the Prompt 17 no-password/no-lock policy and the Prompt 18 slimming + high-performance/no-glass changes (target ISO < 2 GB; builds are manual-only).
+
+### Prompt 18 ISO-size targets (pending next approved build)
+
+| Item | Before (run `52983966317` / `52989253625`) | Target after slimming |
+|------|--------------------------------------------|------------------------|
+| Final ISO | 2,420,817,920 B (2.25 GiB) | **≤ 2,000,000,000 B (< 2 GB)** |
+| Squashfs compression | zstd level 12, 256K block | zstd level 19, 1 MiB block |
+| Rootfs slimming | none | Tela-circle dedupe, non-English locales, docs/man, APT caches, `qcom`+`netronome` firmware, pocketsphinx speech model removed |
+| Lite Mode default | ≤ 4 GB / VM tiers only | ON on every tier (no glass style) |
 
 ## 1. Build-side metrics (measured locally)
 

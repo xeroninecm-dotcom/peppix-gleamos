@@ -19,13 +19,24 @@ if [[ -w /sys/kernel/mm/transparent_hugepage/enabled ]]; then
     echo madvise > /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true
 fi
 
-# 3. CPU frequency governor
+# 3. CPU frequency governor — high performance on AC/desktop, balanced on battery
+PREFER_PERF=1
+if compgen -G '/sys/class/power_supply/BAT*' >/dev/null 2>&1; then
+    PREFER_PERF=0
+    for ac in /sys/class/power_supply/A{C,DP}*/online; do
+        [[ -r "$ac" ]] || continue
+        [[ "$(cat "$ac" 2>/dev/null)" == "1" ]] && PREFER_PERF=1
+    done
+fi
 for gov_file in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
     [[ -w "$gov_file" ]] || continue
     avail="${gov_file%/*}/scaling_available_governors"
-    if [[ -r "$avail" ]] && grep -qw schedutil "$avail"; then
+    [[ -r "$avail" ]] || continue
+    if [[ "$PREFER_PERF" == "1" ]] && grep -qw performance "$avail"; then
+        echo performance > "$gov_file" 2>/dev/null || true
+    elif grep -qw schedutil "$avail"; then
         echo schedutil > "$gov_file" 2>/dev/null || true
-    elif [[ -r "$avail" ]] && grep -qw ondemand "$avail"; then
+    elif grep -qw ondemand "$avail"; then
         echo ondemand > "$gov_file" 2>/dev/null || true
     fi
 done
@@ -136,6 +147,15 @@ fi
 
 if [[ "$LEGACY_GPU" == "1" ]]; then touch /run/gleam-legacy-gpu; fi
 
+# High-performance defaults: Lite Mode (glass effects OFF, live wallpapers OFF,
+# reduced transparency ON) is ON for EVERY hardware tier. Users can opt out
+# persistently with `sudo gleam lite off` (writes /etc/gleam/lite-mode.conf).
+if [[ -f /etc/gleam/lite-mode.conf ]] && grep -qE '^[[:space:]]*LITE_MODE=off' /etc/gleam/lite-mode.conf; then
+    LOW_SPEC=0
+else
+    LOW_SPEC=1
+fi
+
 printf '%s\n' "$TIER" > /run/gleam-tier
 
 # Lite Mode: reduce transparency on low-spec hardware
@@ -166,8 +186,15 @@ if [[ "$LOW_SPEC" == "1" ]]; then
         id "$uname" >/dev/null 2>&1 || continue
         runuser -u "$uname" -- bash -c '
             [ ! -f "$1/.config/gleam/manual-glass" ] || exit 0
-            [ ! -f "$1/.config/cutefish/services.conf" ] && mkdir -p "$1/.config/cutefish"
-            printf "[Mouse]\nnaturalScroll=false\n[Appearance]\nReduceTransparency=true\n" > "$1/.config/cutefish/services.conf"
+            mkdir -p "$1/.config/cutefish"
+            printf "[Mouse]\nnaturalScroll=false\n\n[Appearance]\nReduceTransparency=true\nContinuousCorners=false\n" > "$1/.config/cutefish/services.conf"
+            if [ -f "$1/.config/gtk-3.0/settings.ini" ]; then
+                sed -i "s/^gtk-enable-animations=.*/gtk-enable-animations=false/" "$1/.config/gtk-3.0/settings.ini"
+            fi
+            if [ ! -f "$1/.config/cutefish/shell.conf" ]; then
+                mkdir -p "$1/.config/cutefish"
+                printf "[Dock]\nDirection=1\nEdgeMargins=8\nIconSize=48\nMagnifiedIconSize=48\nMinimizeEffect=0\nMinimizedArea=true\nStyle=1\nVisibility=0\n" > "$1/.config/cutefish/shell.conf"
+            fi
         ' bash "$uhome" || true
     done
 fi
@@ -181,4 +208,4 @@ if [[ "$MEM_KB" -le 1700000 && ! -d /run/live/medium ]]; then
     fi
 fi
 
-echo "PEPPIX-GLEAMOS: Tier=$TIER RAM=${MEM_KB}KB LiteMode=$LOW_SPEC"
+echo "PEPPIX-GLEAMOS: Tier=$TIER RAM=${MEM_KB}KB LiteMode=$LOW_SPEC PerfMode=high Glass=off"

@@ -111,7 +111,10 @@ jobs:
             echo "squashfs_bytes=$(stat -c %s build/filesystem.squashfs 2>/dev/null || echo unknown)"
             echo "overlay_files=$(find build/overlay -type f 2>/dev/null | wc -l)"
             echo "binaries=$(ls build/bin 2>/dev/null | tr '\n' ' ')"
-            echo "squashfs_compressor=zstd"
+            echo "squashfs_compressor=zstd-19-block-1M"
+            iso_sz=$(stat -c %s dist/peppix-gleamos-1.0-amd64.iso 2>/dev/null || echo 0)
+            echo "iso_gib=$(awk -v b="$iso_sz" 'BEGIN{printf "%.2f", b/1073741824}')"
+            echo "iso_under_2gb=$([ "$iso_sz" -le 2000000000 ] && echo true || echo false)"
           } > dist/BUILD-METRICS.txt
           cat dist/BUILD-METRICS.txt
 

@@ -65,6 +65,11 @@ CHECKS = [
     ("lightdm_effective", "lightdm --show-config 2>/dev/null | grep -iE 'autologin|user-session' | head -12 || true; echo '--- drop-ins ---'; cat /etc/lightdm/lightdm.conf.d/*.conf 2>/dev/null"),
     ("lock_screen", "cat /etc/xdg/autostart/light-locker.desktop 2>&1 | head -8; echo '--- xflock4 ---'; head -4 /usr/bin/xflock4 2>&1; echo '--- running lockers ---'; ps -C light-locker,xfce4-screensaver,xscreensaver -o comm= 2>/dev/null | grep -q . && echo LOCKER_RUNNING || echo NO_LOCKER_RUNNING"),
     ("live_component", "ls -l /var/lib/live/config/peppix-gleam 2>&1; systemctl is-active live-config.service 2>&1"),
+    # High-performance / no-glass-style defaults
+    ("glass_config", "cat ~/.config/cutefish/services.conf 2>&1; echo '--- shell.conf ---'; cat ~/.config/cutefish/shell.conf 2>&1; echo '--- gtk ---'; cat ~/.config/gtk-3.0/settings.ini 2>&1"),
+    ("skel_defaults", "cat /etc/skel/.config/cutefish/services.conf 2>&1; echo '---'; cat /etc/skel/.config/cutefish/shell.conf 2>&1"),
+    ("xfce_compositor", "cat /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml 2>&1 | head -14"),
+    ("cpu_governor", "cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo no-cpufreq"),
 ]
 
 # The live user peplive should have NO password; empty-password candidates come
@@ -242,6 +247,21 @@ c["lockscreen_disabled"] = (
     and "no_locker_running" in lock_l
 )
 
+# High-performance / no-glass-style checks
+gc = outputs.get("glass_config", "")
+c["glass_style_disabled"] = (
+    "ReduceTransparency=true" in gc
+    and "ContinuousCorners=false" in gc
+    and "Style=1" in gc
+    and "MagnifiedIconSize=48" in gc
+    and "gtk-enable-animations=false" in gc
+)
+xf = outputs.get("xfce_compositor", "")
+c["xfce_compositing_off"] = 'name="use_compositing"' in xf and 'value="false"' in xf
+c["cpu_governor"] = outputs.get("cpu_governor", "unknown").strip()
+iso_b = result.get("iso_bytes")
+c["iso_under_2gb"] = bool(iso_b) and iso_b <= 2_000_000_000
+
 gating = [
     "booted_to_login",
     "login_ok",
@@ -256,6 +276,8 @@ gating = [
     "pam_nullok",
     "autologin_configured",
     "lockscreen_disabled",
+    "glass_style_disabled",
+    "xfce_compositing_off",
 ]
 failed = [k for k in gating if not c.get(k)]
 

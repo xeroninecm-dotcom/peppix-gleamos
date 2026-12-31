@@ -16,7 +16,8 @@ ROOTFS="$ROOT/build/rootfs"
 BUILD="$ROOT/build"
 OUT_ISO="${OUT_ISO:-$ROOT/iso/peppix-gleamos-1.0-amd64.iso}"
 SQUASH_COMP="${SQUASH_COMP:-zstd}"   # Debian live initrd has libzstd; zstd is much faster than xz on low-end CPUs
-SQUASH_LEVEL="${SQUASH_LEVEL:-12}"
+SQUASH_LEVEL="${SQUASH_LEVEL:-19}"   # zstd level 19: much smaller ISO, still fast multi-threaded decompression
+SQUASH_BLOCK="${SQUASH_BLOCK:-1M}"   # 1 MiB squashfs blocks improve compression ratio
 
 [[ -f "$OVERLAY/etc/os-release" ]] || { echo "ERROR: overlay missing — run prepare-overlay.sh first" >&2; exit 1; }
 mkdir -p "$ROOT/iso"
@@ -34,11 +35,16 @@ cp -a "$OVERLAY/." "$ROOTFS/"
 # make sure ownership is root
 chown -R root:root "$ROOTFS/etc/skel" "$ROOTFS/usr/local/bin" 2>/dev/null || true
 
-echo "== [3/6] Building squashfs ($SQUASH_COMP level $SQUASH_LEVEL) =="
+echo "== [2b/6] Slimming rootfs for a compact ISO (< 2 GB target) =="
+bash "$ROOT/slim-rootfs.sh" "$ROOTFS"
+
+echo "== [3/6] Building squashfs ($SQUASH_COMP level $SQUASH_LEVEL, block $SQUASH_BLOCK) =="
 rm -f "$BUILD/filesystem.squashfs"
-time mksquashfs "$ROOTFS" "$BUILD/filesystem.squashfs" \
-    -comp "$SQUASH_COMP" -Xcompression-level "$SQUASH_LEVEL" \
-    -b 256K -noappend -no-progress -processors "$(nproc)"
+MKFS_OPTS=(-comp "$SQUASH_COMP" -b "$SQUASH_BLOCK" -noappend -no-progress -processors "$(nproc)")
+if [[ "$SQUASH_COMP" == "zstd" ]]; then
+    MKFS_OPTS+=(-Xcompression-level "$SQUASH_LEVEL")
+fi
+time mksquashfs "$ROOTFS" "$BUILD/filesystem.squashfs" "${MKFS_OPTS[@]}"
 
 echo "== [4/6] Assembling ISO tree =="
 ISO_TREE="$BUILD/iso-tree"
