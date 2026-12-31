@@ -187,6 +187,10 @@ Work done in response:
   - Current status table + short known limitations, full `gleam` CLI reference, repository layout tree, "For coding agents — READ FIRST" rules (Rule 1 no local heavy builds, etc.), docs links, credits/license/disclaimer.
 - Updated `PROJECT_STATE.md`; README commit pushed to `main` (README is not in the workflow path filter, so no rebuild triggered).
 
+### Prompt 14 — Download monitoring, then "stop downloading"
+- Checked artifact download progress twice (artifact zip `/tmp/gh-artifact.422613509.zip`, total 2,420,818,766 B): 23.9% at 17m32s, 31.3% (723 MiB) at 24m38s, avg ~0.5 MiB/s → ETA ~54 min.
+- User asked to stop: killed the `gh run download 52983966317` process and its wrapper (background shell `sh_2cc933d2d0012FE3H4OjojnsQr` exited 143), removed the partial `/tmp/gh-artifact.422613509.zip`, `dist/` left empty. The artifact remains available on GitHub (retention 14 days) for later download via browser or `gh run download`.
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
