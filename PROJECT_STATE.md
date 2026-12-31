@@ -157,6 +157,13 @@ Work done in response:
 - Started a background watcher: `gh run watch 52983278273 --exit-status` logging to `/tmp/opencode/peppix-run-watch.log` (shell id `sh_2cc8b30f1001922gphY0ot0oal`). Will be notified on completion, then report result / fix failures if any.
 - NOTE: pushing only `PROJECT_STATE.md` / `README.md` / `docs/**` does NOT re-trigger the workflow (path filter is `scripts/**`, `config/**`, `source/**`, `.github/workflows/build-iso.yml`).
 
+### Prompt 11 — Cloud run 52983278273 failed → fixed layout detection
+- Run `52983278273` **failed** after 1m53s at step 6 "Mount ISOs read-only and extract root filesystems": `Could not open /mnt/peppermint/live/filesystem.squashfs, because No such file or directory`.
+- Root cause: the workflow's default Peppermint URL downloads the **current Nov-2026 Peppermint Debian ISO** (2,139,095,040 bytes ≈ 2.0 GiB, XLibre-based) — different from the local March-2026 ISO (1.7 GB). Probed its ISO9660 directory over HTTP Range requests (no full local download): root contains `BOOT/`, `ISOLINUX/`, `LIVE/` only; `LIVE/` contains `INITRD.IMG`, **`LIVE.SQUASHFS`** (1,949,556,736 B), `VMLINUZ`; `BOOT/GRUB/` contains `EFI.IMG` (20 MB), `GRUB.CFG`, `GRUBX64.EFI`, `THEMES`; `ISOLINUX/` has `BOOT.CAT`, `ISOLINUX.BIN`, `ISOLINUX.CFG`, c32 modules. `GRUB.CFG` entries search `/live/live.squashfs` and boot `/live/vmlinuz` + `/live/initrd.img` with `boot=live components quiet splash`; `ISOLINUX.CFG` same. No `.disk/`, no `filesystem.packages`, no `sha512sum.txt`, no `pool/dists` in this build. MBR: isohybrid (boot sig 0x55AA, GPT present, first 432 bytes non-zero — `-isohybrid-mbr` extraction still valid). Boot paths after Rock Ridge are still `isolinux/isolinux.bin`, `isolinux/boot.cat`, `boot/grub/efi.img`, so existing xorriso args remain valid.
+- Fix `.github/workflows/build-iso.yml` step 6: dynamically locate the squashfs (`find /mnt/peppermint -maxdepth 4 -name '*.squashfs'`), print both ISO layouts for diagnostics, unsquashfs with `-no-progress`.
+- Fix `scripts/remaster-iso.sh`: dynamically find the tree's squashfs (`find . -maxdepth 4 -name '*.squashfs'`), replace **in place keeping the original filename** (`live/live.squashfs` stays `live/live.squashfs` — grub.cfg searches that exact path); only refresh `filesystem.packages`/`filesystem.size` if present; only write `.disk/info` if `.disk/` exists; only regenerate `sha512sum.txt` if it exists.
+- Committed `20b31bd` and pushed → triggered cloud run **52983966317** ("fix(build): auto-detect squashfs path") at 2026-12-31T14:42:59Z; background watcher log `/tmp/opencode/peppix-run-watch2.log`.
+
 ---
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
@@ -186,15 +193,21 @@ os-build/
 **Pendrive:** `/media/mvp/Ventoy` (29 GB exFAT, Ventoy) — untouched.
 **SparkyLinux host OS:** untouched.
 
-**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`)
-**Cloud build run:** `52983278273` ("Build PEPPIX + GLEAMOS ISO") — **queued** (triggered by initial push on 2026-12-31T14:38:15Z). Check with `gh run list` / `gh run watch 52983278273`.
+**GitHub repository:** https://github.com/xeroninecm-dotcom/peppix-gleamos (PUBLIC, branch `main`, initial commit `b351cc5`, latest `20b31bd`)
+**Cloud build runs:**
+- `52983278273` — **FAILED** (1m53s): step 6 `live/filesystem.squashfs` not found; cause = cloud downloads Nov-2026 Peppermint ISO with new `live/live.squashfs` layout. Fixed in `20b31bd`.
+- `52983966317` — **IN PROGRESS** ("fix(build): auto-detect squashfs path", triggered by push at 2026-12-31T14:42:59Z). Watcher log: `/tmp/opencode/peppix-run-watch2.log`. Check with `gh run view 52983966317`.
 
 **Build status:**
 - ✅ `build-binaries.sh` — succeeded locally (11 binaries).
 - ✅ `prepare-overlay.sh` — succeeded locally after bug fix: overlay at `peppix-gleam/build/overlay/` = 1,995 files, 142 MB.
-- ⏳ `remaster-iso.sh` — **NOT run locally** (Rule 1: heavy build). Running in GitHub Actions now (run 52983278273).
-- ⏳ ISO artifact — pending result of cloud run; download via `gh run download 52983278273 -n peppix-gleamos-1.0-amd64-iso`.
+- ⏳ `remaster-iso.sh` — **NOT run locally** (Rule 1: heavy build). Running in GitHub Actions (run 52983966317) after layout fix.
+- ⏳ ISO artifact — pending result of run 52983966317; download via `gh run download 52983966317 -n peppix-gleamos-1.0-amd64-iso`.
 - Docs added: `docs/INSTALL.md`, `docs/KNOWN-ISSUES.md`, `docs/RECOVERY.md`, `docs/BENCHMARKS.md`.
+
+**Two Peppermint layouts (important):**
+- Local ISO (March 2026, used for research/extraction): `live/filesystem.squashfs`, `.disk/info`, `sha512sum.txt`, `pool/`, `dists/`; 1.7 GB.
+- Cloud default URL now serves Nov-2026 ISO (XLibre): 2,139,095,040 B; root `BOOT/`, `ISOLINUX/`, `LIVE/`; squashfs at **`live/live.squashfs`** (1,949,556,736 B); `boot/grub/efi.img` (20 MB); `grub.cfg` searches `/live/live.squashfs`; no `.disk/`, no `filesystem.packages`, no `sha512sum.txt`. Boot paths (`isolinux/isolinux.bin`, `isolinux/boot.cat`, `boot/grub/efi.img`) unchanged → xorriso flags unchanged. Both layouts handled dynamically by the scripts now.
 
 **Cross-distro compatibility facts learned:**
 - Peppermint ISO: Debian 13.8 (`13.8+deb13u3`), kernel 6.12.73+deb13-amd64, Xfce4/X11/LightDM/Plank, squashfs xz 128K.
