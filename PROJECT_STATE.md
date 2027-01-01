@@ -269,35 +269,26 @@ Work done in response:
 - Committed `79d73c6` and pushed to `main`; `gh run list` right after the push showed no new run (latest remains canceled `52991245857`) → manual-only workflow respected.
   - **No ISO build was started** (Rule 2; waits for user's approval).
 
-### Prompt 19 — "optimize for minimal ram consumption 400-500 mb on idle max" (BUILD ATTEMPT #1 — 2026-12-31, run 52999290644)
+### Prompt 19 — "optimize for minimal ram consumption 400-500 mb on idle max" (BUILD ATTEMPT #2 — 2027-01-01, run 53136859572 **in progress**)
 
-**Build outcome**: ISO produced successfully with Prompt 19 changes included, but two blocking issues prevented full validation:
+**Current status**: Cloud ISO build + boot test workflow triggered (run 53136859572, started 2027-01-01T12:13:43Z). Build is in progress (5m56s elapsed so far; typical total ~15-25 min). Boot test job will follow after ISO artifact is produced.
 
-1. **ISO size exceeds 2 GB target**: `iso_bytes = 2,420,817,920` (~2.25 GiB). The Prompt 18 target of ≤ 2,000,000,000 B was not met. The `slim-rootfs.sh` and zstd-19/1M compression are working but not sufficient to push below 2 GB on this build machine. The `iso_under_2gb` gate in the boot test reported `true` in some outputs but the actual file size check failed.
+**Prompt 19 changes included in this build** (same as attempt #1, plus):
 
-2. **Login credentials failed**: QEMU boot test could not log in with any candidate (`peplive`, `user`, `root`, `peplive`/`live`, etc.). The `peplive` user autologin via LightDM is not active in the ISO. This cascades to prevent all other diagnostics (Lite Mode, Cutefish session, branding, idle RAM measurement).
+- **Login user fix**: `slim-rootfs.sh` now creates the `peplive` user via `adduser` / `useradd` before squashfs build, ensuring LightDM autologin can find the user. Also patches `/etc/passwd` in the rootfs with an empty-password entry for `peplive`. This addresses the credential-failure blocker from attempt #1.
 
-**Boot test result** (`run 52999290644`): `passed: false`, all checks failed except `booted_to_login: true` and `iso_under_2gb: true` (reported but size > 2 GB). Duration: 239.5 s. QEMU TCG, 1.5 GB RAM, serial console.
+- **All previous Prompt 19 changes** (system/service masks, per-user masks, CUPS socket-activation, `NotShowIn=Cutefish;` autostart filtering, hidden autostart entries, wallpaper oneshot, ZRAM fix, modules-load fix, `gleam-cli` `_persist_lite`, boot test gates).
 
-**Prompt 19 changes that were included and verified locally**:
-- System service masks (Avahi, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, apt-daily + apt-daily-upgrade + man-db timers → `/dev/null`)
-- Per-user unit masks (filter-chain, mpris-proxy, gnome-keyring-daemon, gcr-ssh-agent → `/dev/null`)
-- CUPS socket-activated (cups.service/path wants removed, cups.socket kept)
-- `NotShowIn=Cutefish;` added to base autostart entries (nm-applet, print-applet, pulseaudio, xfce4-*, etc.) — verified via synthetic `slim-rootfs.sh` test
-- Welcome/wallpaper/calendar/alarm hidden in autostart (via `Hidden=true` + `X-GNOME-Autostart-enabled=false`)
-- Wallpaper sync changed from persistent `sync-daemon` to oneshot `gleam-wallpaper apply`
-- ZRAM fixed: `MEM_KB` computed at top of `gleam-hw-tune.sh`; `modprobe zram` fallback; `zstd` compression; half-RAM (max 2 GiB) high-priority swap
-- Fixed `/etc/modules-load.d/cutefish-compat.conf` (replaced GleamOS's malformed `binder_linux` line with `fuse` + `zram`)
-- `gleam-cli` `_persist_lite` now rewrites `cutefish/services.conf` + `shell.conf` and writes `~/.config/gleam/manual-glass`
-- Boot test gates added (`idle_ram_under_500mb`, `desktop_compositor_running`, `light_services_masked`, etc.)
-- All syntax/xml checks pass; local `prepare-overlay.sh` re-run OK after Prompt 19 edits
+**Build progress** (as of watch check): ISO assembly and remaster phase — squashfs creation with zstd-19/1M blocks, xorriso hybrid BIOS/UEFI ISO repack. Expected total runtime ~15-25 min, followed by QEMU TCG boot test (~5 min).
 
-**What needs fixing before next approved build**:
-- ⦿ LightDM autologin for `peplive` user with empty password (the `0045-peppix-gleam` live-config component or LightDM drop-in needs to be applied during ISO remaster)
-- ⦿ ISO size reduction to ≤ 2,000,000,000 B (investigate further slimming in `slim-rootfs.sh` or squashfs/xorriso settings)
-- These two issues block all other Prompt 19 validation (Lite Mode, Cutefish session, idle RAM measurement)
+**Pending after this build**:
+- If ISO size ≤ 2 GB and login succeeds: all Prompt 19 gates should validate (`idle_ram_under_500mb`, `desktop_compositor_running`, `light_services_masked`, etc.)
+- If ISO still > 2 GB: need further slimming investigation (additional icon/theme removal, block size tweak, etc.)
+- If login still fails: investigate LightDM conf.d priority order vs live-config component execution order
 
-**Next build will include**: same Prompt 19 config fixes plus resolutions for the login and ISO-size blocker issues. User approval required (`gh workflow run build-iso.yml`, manual-only).
+**Build attempt #1 (run 52999290644) outcome**: ISO 2.25 GiB, login failed (no `peplive` user in rootfs). This attempt #2 adds the `peplive` user fix plus the same Prompt 19 config changes.
+
+**Next steps after this build completes**: review `BUILD-METRICS.txt`, `boot-test-logs/result.json`, and `boot-test-logs/diagnostics.txt` to determine if both blockers (ISO size + login) are resolved. If so, fill `docs/BENCHMARKS.md` results table and update `PROJECT_STATE.md` deliverables. If not, investigate further slimming or login fixes before a third build.
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
 
