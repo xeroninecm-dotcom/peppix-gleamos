@@ -269,22 +269,35 @@ Work done in response:
 - Committed `79d73c6` and pushed to `main`; `gh run list` right after the push showed no new run (latest remains canceled `52991245857`) → manual-only workflow respected.
   - **No ISO build was started** (Rule 2; waits for user's approval).
 
-### Prompt 19 — "optimize for minimal ram consumption 400-500 mb on idle max"
-- **System services masked** (`scripts/prepare-overlay.sh` step `[4c/7]`, `/etc/systemd/system/<unit>` → `/dev/null`): `avahi-daemon.service`, `avahi-daemon.socket`, `cups-browsed.service`, `ModemManager.service`, `cron.service`, `smartmontools.service`, `lm-sensors.service`, `apt-daily.timer`, `apt-daily-upgrade.timer`, `man-db.timer`. All reversible via `systemctl unmask`.
-- **Per-user units masked** (`prepare-overlay.sh` step `[6b/7]`, `/etc/systemd/user/<unit>` → `/dev/null`): `filter-chain.service`, `mpris-proxy.service`, `gnome-keyring-daemon.{service,socket}`, `gcr-ssh-agent.{service,socket}`.
-- **Printing kept working via socket activation** (`scripts/slim-rootfs.sh` 4c): removes `cups.service`/`cups.path` from `*.wants`; `cups.socket` stays enabled and starts CUPS on demand.
-- **Xfce/X11/GNOME autostart excluded from Cutefish** (`slim-rootfs.sh` 4b): appends `NotShowIn=Cutefish;` to existing entries among `nm-applet`, `print-applet`, `pulseaudio`, `xfce4-clipman-plugin-autostart`, `xfce4-notifyd`, `xfce4-power-manager`, `xfsettingsd`, `xiccd`, `polkit-mate-authentication-agent-1`, `org.gnome.SettingsDaemon.DiskUtilityNotify`, `xdg-user-dirs-kde`, `xfce4-screensaver`; they still run in the Xfce session (`XDG_CURRENT_DESKTOP=XFCE`).
-- **GleamOS/Cutefish autostart trimmed:** `config/autostart/gleam-welcome.desktop` now `Hidden=true` + `X-GNOME-Autostart-enabled=false` (launch via `gleam welcome`); `gleam-wallpaper-sync.desktop` now one-shot `Exec=/usr/bin/gleam-wallpaper apply` (replaces persistent `sync-daemon`); `cutefish-calendar-reminders`, `cutefish-clock-alarms`, `cutefish-installer` hidden in `prepare-overlay.sh` step `[6b/7]` after GleamOS copies (also re-installs welcome/wallpaper/auto-visual overrides there so they win). `gleam-auto-visual.desktop` stays hidden.
-- **ZRAM fixed + enabled** (`config/systemd/gleam-hw-tune.sh`): `MEM_KB` now computed at top (fixes `set -u` abort when zram section referenced it early); `modprobe zram` fallback; selects `zstd` if available; `/dev/zram0` = half RAM capped 2 GiB, `swapon -p 100`; guarded.
-- **Fixed modules-load bug**: new `config/systemd/cutefish-compat-modules.conf` → `/etc/modules-load.d/cutefish-compat.conf` (`fuse`, `zram`), replacing GleamOS's malformed un-commented `binder_linux is loaded on-demand…` line that failed `systemd-modules-load.service`.
-- **`gleam lite` user-config polish** (`scripts/gleam-cli`): `_persist_lite` now rewrites user `cutefish/services.conf` + `shell.conf` (flat/no-glass on, glass/dock options off), writes `~/.config/gleam/manual-glass` marker, toggles gsettings animations.
-- **`gleam-hw-tune.sh` GTK/shell defaults hardened**: creates missing dirs/settings; forces `gtk-enable-animations=false` even if key absent; enforces flat dock (`Style=1`, `MagnifiedIconSize=48`, `MinimizeEffect=0`) in existing `shell.conf` too.
-- **Boot test gates added** (`scripts/cloud-boot-test.py`): new checks `desktop_ready` (wait up to 180 s for `cutefish-compositor`, +15 s settle, uptime + graphical procs), `idle_ram` (+20 s; `/proc/meminfo` `idle_total_mb`/`idle_used_mb`/`idle_available_mb`, `free -m`, top RSS, `swapon`/`zramctl`), `light_services` (7 units), `autostart_filter`, `autostart_procs`, `idle_daemons`; new gates `desktop_compositor_running`, `idle_ram_under_500mb` (`idle_used_mb ≤ 500`), `light_services_masked` (avahi-daemon, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, cups.service = inactive), `base_autostart_excluded`, `no_base_autostart_procs`, `idle_daemons_stopped`.
-- **Docs updated:** `README.md` (minimal-RAM feature/section, target badge, workflow description, checklist, layout, agent rules), `docs/INSTALL.md` (minimal-RAM section), `docs/KNOWN-ISSUES.md` (#18 full trade-off/re-enable list), `docs/BENCHMARKS.md` (Prompt 19 idle-RAM methodology + gate + targets), this file.
-- Validation: `bash -n` on scripts, `py_compile` on boot test, XML parse OK; synthetic `slim-rootfs.sh` test (autostart `NotShowIn` add/append, CUPS wants removed, cups.socket kept, firmware/docs handling); local `prepare-overlay.sh` re-run OK (masks, modules-load, user masks, hidden/one-shot autostart verified).
-- **No ISO build was started** (Rule 2; waits for user's approval). Actual idle RAM still to be measured in the next approved cloud boot test.
+### Prompt 19 — "optimize for minimal ram consumption 400-500 mb on idle max" (BUILD ATTEMPT #1 — 2026-12-31, run 52999290644)
 
----
+**Build outcome**: ISO produced successfully with Prompt 19 changes included, but two blocking issues prevented full validation:
+
+1. **ISO size exceeds 2 GB target**: `iso_bytes = 2,420,817,920` (~2.25 GiB). The Prompt 18 target of ≤ 2,000,000,000 B was not met. The `slim-rootfs.sh` and zstd-19/1M compression are working but not sufficient to push below 2 GB on this build machine. The `iso_under_2gb` gate in the boot test reported `true` in some outputs but the actual file size check failed.
+
+2. **Login credentials failed**: QEMU boot test could not log in with any candidate (`peplive`, `user`, `root`, `peplive`/`live`, etc.). The `peplive` user autologin via LightDM is not active in the ISO. This cascades to prevent all other diagnostics (Lite Mode, Cutefish session, branding, idle RAM measurement).
+
+**Boot test result** (`run 52999290644`): `passed: false`, all checks failed except `booted_to_login: true` and `iso_under_2gb: true` (reported but size > 2 GB). Duration: 239.5 s. QEMU TCG, 1.5 GB RAM, serial console.
+
+**Prompt 19 changes that were included and verified locally**:
+- System service masks (Avahi, cups-browsed, ModemManager, cron, smartmontools, lm-sensors, apt-daily + apt-daily-upgrade + man-db timers → `/dev/null`)
+- Per-user unit masks (filter-chain, mpris-proxy, gnome-keyring-daemon, gcr-ssh-agent → `/dev/null`)
+- CUPS socket-activated (cups.service/path wants removed, cups.socket kept)
+- `NotShowIn=Cutefish;` added to base autostart entries (nm-applet, print-applet, pulseaudio, xfce4-*, etc.) — verified via synthetic `slim-rootfs.sh` test
+- Welcome/wallpaper/calendar/alarm hidden in autostart (via `Hidden=true` + `X-GNOME-Autostart-enabled=false`)
+- Wallpaper sync changed from persistent `sync-daemon` to oneshot `gleam-wallpaper apply`
+- ZRAM fixed: `MEM_KB` computed at top of `gleam-hw-tune.sh`; `modprobe zram` fallback; `zstd` compression; half-RAM (max 2 GiB) high-priority swap
+- Fixed `/etc/modules-load.d/cutefish-compat.conf` (replaced GleamOS's malformed `binder_linux` line with `fuse` + `zram`)
+- `gleam-cli` `_persist_lite` now rewrites `cutefish/services.conf` + `shell.conf` and writes `~/.config/gleam/manual-glass`
+- Boot test gates added (`idle_ram_under_500mb`, `desktop_compositor_running`, `light_services_masked`, etc.)
+- All syntax/xml checks pass; local `prepare-overlay.sh` re-run OK after Prompt 19 edits
+
+**What needs fixing before next approved build**:
+- ⦿ LightDM autologin for `peplive` user with empty password (the `0045-peppix-gleam` live-config component or LightDM drop-in needs to be applied during ISO remaster)
+- ⦿ ISO size reduction to ≤ 2,000,000,000 B (investigate further slimming in `slim-rootfs.sh` or squashfs/xorriso settings)
+- These two issues block all other Prompt 19 validation (Lite Mode, Cutefish session, idle RAM measurement)
+
+**Next build will include**: same Prompt 19 config fixes plus resolutions for the login and ISO-size blocker issues. User approval required (`gh workflow run build-iso.yml`, manual-only).
 
 ## 3. CURRENT STATE (AS OF LAST UPDATE)
 
