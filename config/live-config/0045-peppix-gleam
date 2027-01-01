@@ -29,25 +29,41 @@ Config ()
     [ -n "${_live_user}" ] || _live_user="peplive"
 
     # 1. Empty passwords for root + live user(s): no password prompts anywhere.
-    # Also ensure peplive user exists for serial console autologin (Prompt 19).
+    # Also ensure peplive user can log in on the serial console (Prompt 19).
     for _u in root "${_live_user}" peplive user
     do
         id "${_u}" >/dev/null 2>&1 || continue
         usermod -p '' "${_u}" 2>/dev/null || passwd -d "${_u}" >/dev/null 2>&1 || true
     done
 
-    # 2. Ensure peplive user has entry in /etc/passwd with empty password
-    #    for serial console login (happens before LightDM/live-config in TCG).
-    if ! grep -q '^peplive:' /etc/passwd 2>/dev/null; then
-        printf 'peplive:x:1000:1000:PEPPIX user,,,:/home/peplive:/bin/bash\n' >> /etc/passwd 2>/dev/null || true
+    # 1b. Enable nullok in PAM common-auth so empty-password users can log in.
+    #     (slim-rootfs.sh also patches this statically in the ISO rootfs.)
+    if [ -f /etc/pam.d/common-auth ] && grep -q 'pam_unix\.so' /etc/pam.d/common-auth 2>/dev/null; then
+        if ! grep -q 'pam_unix\.so.*nullok' /etc/pam.d/common-auth; then
+            if grep -qE 'pam_unix\.so[[:space:]]*$' /etc/pam.d/common-auth; then
+                sed -i -E 's/(pam_unix\.so)[[:space:]]*$/\1 nullok/' /etc/pam.d/common-auth 2>/dev/null || true
+            else
+                sed -i -E 's/(pam_unix\.so)[[:space:]]+/\1 nullok /' /etc/pam.d/common-auth 2>/dev/null || true
+            fi
+        fi
     fi
 
-    # 3. Ensure empty password for peplive via passwd command (shadow)
-    passwd -d peplive >/dev/null 2>&1 || usermod -p '' peplive >/dev/null 2>&1 || true
+    # 2. Ensure peplive exists in the live system (normally pre-created statically
+    #    in the ISO rootfs by slim-rootfs.sh; this is the runtime fallback).
+    if ! id peplive >/dev/null 2>&1; then
+        getent group autologin >/dev/null 2>&1 || groupadd -r autologin 2>/dev/null || true
+        if command -v useradd >/dev/null 2>&1; then
+            useradd -m -s /bin/bash peplive >/dev/null 2>&1 || true
+        fi
+    fi
+    if id peplive >/dev/null 2>&1; then
+        usermod -a -G sudo,users,autologin peplive >/dev/null 2>&1 || true
+        passwd -d peplive >/dev/null 2>&1 || usermod -p '' peplive >/dev/null 2>&1 || true
+    fi
 
-    # 2. Root usable by default (bash shell, unlocked).
+    # 2b. Root usable by default (bash shell, empty password).
     usermod -s /bin/bash root 2>/dev/null || true
-    usermod -U root 2>/dev/null || true
+    passwd -d root >/dev/null 2>&1 || usermod -p '' root >/dev/null 2>&1 || usermod -U root 2>/dev/null || true
 
     # 3. Live user in admin + autologin groups.
     getent group autologin >/dev/null 2>&1 || groupadd -r autologin 2>/dev/null || true
@@ -111,15 +127,8 @@ EOF
 </channel>
 EOF
 
-    # 8. Serial console auto-login for peplive (Prompt 19): configure systemd getty
-    #    so that the serial console auto-logs in peplive with empty password.
-    mkdir -p /etc/systemd/system/getty@ttyS0.service.d
-    cat > /etc/systemd/system/getty@ttyS0.service.d/auto-login-peplive.conf <<'EOF'
-[Service]
-ExecStart=
-ExecStart=-/sbin/agetty --autologin peplive --noclear %I $TERM
-EOF
-    chmod 0644 /etc/systemd/system/getty@ttyS0.service.d/auto-login-peplive.conf
+    # NOTE: Do NOT auto-login ttyS0. The console `login:` prompt with an empty
+    # password for peplive is the intended behaviour (and what the boot test uses).
 
     mkdir -p /var/lib/live/config
     touch /var/lib/live/config/peppix-gleam
