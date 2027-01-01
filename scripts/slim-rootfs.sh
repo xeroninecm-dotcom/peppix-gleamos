@@ -25,6 +25,24 @@ fi
 before="$(du -s --apparent-size -BM "$ROOTFS" | cut -f1)"
 echo "== [slim] rootfs apparent size before: ${before} =="
 
+# Ensure peplive user exists for Live autologin (Prompt 17)
+# This user is the auto-login target; must exist in the ISO squashfs.
+if ! id -u peplive >/dev/null 2>&1; then
+    # Use adduser if available; fall back to useradd with manual passwd patch
+    if command -v adduser >/dev/null 2>&1; then
+        adduser -s /bin/bash -G sudo,users --disabled-password --shell /bin/bash peplive 2>/dev/null || true
+    else
+        useradd -M -s /bin/bash -G sudo peplive 2>/dev/null || true
+        [ -d /home/peplive ] || mkdir -p /home/peplive
+        # Patch passwd to add entry with empty password (no prompt at login)
+        if [ -f "$ROOTFS/etc/passwd" ]; then
+            grep -q '^peplive:' "$ROOTFS/etc/passwd" || \
+            printf 'peplive:x:1000:1000:PEPPIX user,,,:/home/peplive:/bin/bash\n' >> "$ROOTFS/etc/passwd" 2>/dev/null || true
+        fi
+    fi
+    [ -d /home/peplive ] || mkdir -p /home/peplive
+fi
+
 # 1. Icon themes: Tela-circle ships 7 color variants (each ~50 MB of SVG/PNG files).
 #    Keep one canonical variant and symlink all other variants to it, so every
 #    theme name still resolves while only one copy is stored in the squashfs.
